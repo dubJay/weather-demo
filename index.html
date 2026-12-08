@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Weather Tools — Eastern Wyoming Avalanche Information Center</title>
+
+  <!-- Typography matching ewyoavalanche.org (Lato) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;0,900;1,400&display=swap" rel="stylesheet" />
+
+  <!-- Open-Source MapLibre GL JS (BSD-3-Clause, free to embed, no API key) -->
+  <link href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
+
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <!-- Preview Site Header (automatically hidden when ?embed=1 is set) -->
+  <header class="site-header site-chrome">
+    <div class="site-header-inner">
+      <a class="site-brand" href="https://ewyoavalanche.org/" target="_blank" rel="noopener">
+        <img src="./assets/logo-banner.jpg" alt="Eastern Wyoming Avalanche Information Center" />
+        <div class="site-brand-meta">
+          <span class="site-brand-title">Eastern Wyoming Avalanche Information Center</span>
+          <span class="site-brand-sub">Interactive NWS Point &amp; Zone Weather Map</span>
+        </div>
+      </a>
+      <div class="site-header-actions">
+        <a class="site-header-link" href="./embed-example.html">Embed Preview</a>
+        <a class="site-header-link" href="https://ewyoavalanche.org/weather/weather-tools" target="_blank" rel="noopener">ewyoavalanche.org ↗</a>
+      </div>
+    </div>
+  </header>
+
+  <nav class="page-breadcrumb site-chrome" aria-label="breadcrumb">
+    <a href="https://ewyoavalanche.org/" target="_blank" rel="noopener">Home</a>
+    <span>›</span>
+    <span>Weather</span>
+    <span>›</span>
+    <span class="current">Weather Tools</span>
+  </nav>
+
+  <div class="page-heading-wrap site-chrome">
+    <h1>Weather Tools</h1>
+    <p class="page-heading-note">Select a forecast zone below or click anywhere on the map for an elevation-specific point forecast.</p>
+  </div>
+
+  <!-- =========================================================================
+       EMBEDDABLE WEATHER FORECASTS MODULE
+       Designed to directly replace the 5 NWS links on /weather/weather-tools
+       ======================================================================= -->
+  <main class="page-shell">
+    <section class="weather-module" aria-label="Interactive NWS Weather Forecast Map">
+      <!-- Dark Espresso Banner matching ewyoavalanche.org -->
+      <div class="module-banner">
+        <div class="module-banner-left">
+          <h2 class="module-banner-title">Weather Forecasts</h2>
+        </div>
+      </div>
+
+      <!-- Interactive Forecast Zone Selector Bar (replaces the 5 text hyperlinks) -->
+      <div class="zone-strip" role="region" aria-label="Forecast Zone Coverages">
+        <span class="zone-strip-label">Forecast Zones</span>
+        <div class="zone-chip-group" id="zoneChips">
+          <button type="button" class="zone-chip zone-chip-reset" id="btnAllZones" title="Zoom to all Eastern Wyoming forecast zones">
+            All Zones
+          </button>
+          <span class="zone-divider" aria-hidden="true"></span>
+          <!-- Populated dynamically from config.js with live NWS alert badges -->
+        </div>
+      </div>
+
+      <!-- Responsive Split Grid: Map (left) + Forecast Panel (right) -->
+      <div class="weather-grid">
+        <!-- LEFT COLUMN: Search + Open-Source MapLibre GL Map -->
+        <div class="map-column">
+          <div class="search-bar-wrap">
+            <label class="search-label" for="locationSearch">
+              <span><strong>Where are you headed?</strong> Search a peak, pass, or town, or click the map for a point forecast.</span>
+            </label>
+            <div class="search-input-shell">
+              <span class="search-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <path d="m21 21-4.3-4.3"></path>
+                </svg>
+              </span>
+              <input
+                type="text"
+                id="locationSearch"
+                class="search-input"
+                placeholder="Search Snowy Range Pass, Cloud Peak, Battle Pass..."
+                autocomplete="off"
+                role="combobox"
+                aria-expanded="false"
+                aria-controls="searchDropdown"
+              />
+              <button type="button" id="searchClear" class="search-clear" aria-label="Clear search">×</button>
+              <div id="searchDropdown" class="search-dropdown" role="listbox"></div>
+            </div>
+          </div>
+
+          <div class="map-stage">
+            <div id="map" role="application" aria-label="Eastern Wyoming NWS Forecast Map"></div>
+
+            <!-- Floating Map Layer Controls (3D & Zones) -->
+            <div class="map-overlay-top">
+              <div class="map-control-group" role="group" aria-label="Map layer controls">
+                <button type="button" class="map-pill-btn" id="toggle3dBtn" title="Toggle 3D elevation terrain">3D</button>
+                <button type="button" class="map-pill-btn active-orange" id="toggleZonesBtn" title="Show or hide forecast zone polygons">Zones</button>
+              </div>
+            </div>
+
+            <!-- Contextual Pin Hint Pill -->
+            <div class="map-pin-hint" id="pinHint">
+              <span>Drag the jackalope or click map to adjust model elevation</span>
+              <button type="button" id="centerPinBtn">Center</button>
+            </div>
+
+            <!-- Polygon Hover Status Tooltip -->
+            <div class="map-hover-banner" id="mapHoverBanner"></div>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN: Point & Zone Forecast Panel -->
+        <aside class="forecast-column" aria-label="Weather Forecast Details">
+          <div class="panel-tabs" id="panelTabs" role="tablist">
+            <button type="button" class="panel-tab active" id="tabPoint" role="tab" aria-selected="true">
+              Point Forecast
+            </button>
+            <button type="button" class="panel-tab" id="tabZone" role="tab" aria-selected="false">
+              Zone Forecast
+              <span class="panel-tab-badge" id="tabZoneBadge" style="display: none;"></span>
+            </button>
+          </div>
+          <div class="panel-body" id="panelBody">
+            <!-- Rendered dynamically by js/app.js -->
+          </div>
+        </aside>
+      </div>
+
+      <!-- Open-Source Attribution Footer -->
+      <div class="module-footer">
+        <span>
+          Forecasts &amp; zone boundaries: <a href="https://www.weather.gov/" target="_blank" rel="noopener">NOAA / National Weather Service</a>
+        </span>
+        <span>
+          Open-source renderer: <a href="https://maplibre.org/" target="_blank" rel="noopener">MapLibre GL JS</a> ·
+          Tiles: <a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> / <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OSM</a> ·
+          Terrain: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">AWS Terrarium</a>
+        </span>
+      </div>
+    </section>
+  </main>
+
+  <!-- Preview Site Footer (hidden when ?embed=1 is set) -->
+  <footer class="site-footer site-chrome">
+    <div class="site-footer-inner">
+      <div class="site-footer-brand">
+        <img src="./assets/logo-shield.jpg" alt="EWAIC Shield Logo" />
+        <div class="site-footer-text">
+          <strong>Eastern Wyoming Avalanche Information Center</strong>
+          415 West Pine, Rawlins, WY 82301<br />
+          Call: 307-338-8881
+        </div>
+      </div>
+      <div class="site-footer-note">
+        100% open-source, zero-cost web embed ready for <code>ewyoavalanche.org/weather/weather-tools</code>.
+        Append <code>?embed=1</code> to embed cleanly inside an iframe without header or footer chrome.
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
