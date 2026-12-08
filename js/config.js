@@ -77,29 +77,15 @@ export const REGION_PRESETS = {
     label: 'All Zones',
     bounds: [[-108.15, 40.85], [-105.65, 45.15]],
     padding: 36
-  },
-  bighorns: {
-    id: 'bighorns',
-    label: 'Bighorns',
-    zoneIds: ['WYZ008', 'WYZ009', 'WYZ198'],
-    bounds: [[-108.05, 43.75], [-106.65, 45.08]],
-    padding: 40
-  },
-  'snowy-range': {
-    id: 'snowy-range',
-    label: 'Snowy Range',
-    zoneIds: ['WYZ114'],
-    bounds: [[-106.68, 41.02], [-105.92, 41.68]],
-    padding: 44
-  },
-  'sierra-madre': {
-    id: 'sierra-madre',
-    label: 'Sierra Madre',
-    zoneIds: ['WYZ112'],
-    bounds: [[-107.48, 40.95], [-106.65, 41.52]],
-    padding: 44
   }
 };
+
+/**
+ * Wyoming bounding box (approximate) and the maximum distance outside it,
+ * in statute miles, for which point forecasts are allowed.
+ */
+export const WYOMING_BOUNDS = { minLat: 41.0, maxLat: 45.0, minLon: -111.05, maxLon: -104.05 };
+export const POINT_FORECAST_MAX_MILES = 100;
 
 /**
  * Curated Wyoming mountain peaks, passes, trailheads, and gateway towns

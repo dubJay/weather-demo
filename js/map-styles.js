@@ -11,6 +11,8 @@
  *  - Snow White:     #FFFFFF / #F6F3EE
  */
 
+import { BRAND_COLORS } from './config.js';
+
 const OPENFREEMAP_SOURCE = {
   type: 'vector',
   url: 'https://tiles.openfreemap.org/planet'
@@ -53,39 +55,39 @@ const PEAK_TEXT_FIELD = [
  */
 export function buildEwaicMapStyle() {
   const palette = {
-    bg: '#F6F3EE',
+    bg: BRAND_COLORS.snow,
     wood: '#E7E1D8',
     grass: '#EFEBE4',
     rock: '#DDD6CC',
-    ice: '#FFFFFF',
+    ice: BRAND_COLORS.white,
     parkFill: 'rgba(52, 30, 15, 0.045)',
     parkLine: 'rgba(151, 64, 17, 0.28)',
     residential: '#ECE7DF',
     hillshadeShadow: '#2B1B11',
-    hillshadeHighlight: '#FFFFFF',
+    hillshadeHighlight: BRAND_COLORS.white,
     hillshadeAccent: '#5B4334',
     hillshadeExag: 0.52,
     water: '#C7D3DC',
     waterLine: '#9DB0BE',
     waterway: '#93A7B6',
-    stateBorder: '#341E0F',
+    stateBorder: BRAND_COLORS.espressoMid,
     countyBorder: '#A39487',
     roadTrack: '#8C7665',
     roadMinor: '#D2C8BE',
     roadSecondary: '#B3A293',
     roadPrimary: '#4A3426',
-    roadPrimaryCasing: '#FFFFFF',
-    roadMotorway: '#22130B',
-    roadMotorwayCasing: '#F26511',
-    roadLabel: '#22130B',
+    roadPrimaryCasing: BRAND_COLORS.white,
+    roadMotorway: BRAND_COLORS.espresso,
+    roadMotorwayCasing: BRAND_COLORS.orange,
+    roadLabel: BRAND_COLORS.espresso,
     roadLabelHalo: '#FAF7F2',
     waterLabel: '#4A677C',
-    waterLabelHalo: '#F6F3EE',
+    waterLabelHalo: BRAND_COLORS.snow,
     peakLabel: '#140C07',
-    peakLabelHalo: '#FFFFFF',
+    peakLabelHalo: BRAND_COLORS.white,
     placeMajor: '#140C07',
     placeMinor: '#4A392E',
-    placeHalo: '#FFFFFF',
+    placeHalo: BRAND_COLORS.white,
     stateLabel: '#7D6A5C'
   };
 
@@ -490,7 +492,7 @@ export function buildEwaicMapStyle() {
 export function getZoneOverlayPaint() {
   return {
     fill: {
-      'fill-color': '#F26511',
+      'fill-color': BRAND_COLORS.orange,
       'fill-opacity': [
         'case',
         ['boolean', ['feature-state', 'selected'], false],
@@ -501,7 +503,7 @@ export function getZoneOverlayPaint() {
       ]
     },
     outlineHalo: {
-      'line-color': '#FFFFFF',
+      'line-color': BRAND_COLORS.white,
       'line-width': [
         'case',
         ['boolean', ['feature-state', 'selected'], false],
@@ -516,9 +518,9 @@ export function getZoneOverlayPaint() {
       'line-color': [
         'case',
         ['boolean', ['feature-state', 'selected'], false],
-        '#22130B',
+        BRAND_COLORS.espresso,
         ['boolean', ['feature-state', 'hover'], false],
-        '#FF7A26',
+        BRAND_COLORS.orangeBright,
         '#D8540A'
       ],
       'line-width': [
@@ -531,8 +533,8 @@ export function getZoneOverlayPaint() {
       ]
     },
     label: {
-      'text-color': '#22130B',
-      'text-halo-color': '#FFFFFF',
+      'text-color': BRAND_COLORS.espresso,
+      'text-halo-color': BRAND_COLORS.white,
       'text-halo-width': 2.2
     }
   };

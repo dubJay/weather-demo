@@ -6,7 +6,6 @@
 
 :root {
   --brand-orange: #f26511;
-  --brand-orange-bright: #ff7a26;
   --brand-orange-hover: #d8540a;
   --brand-rust: #974011;
   --brand-orange-tint: #fff4ec;
@@ -252,44 +251,6 @@ body.is-embed .weather-module {
   letter-spacing: 0.01em;
 }
 
-.module-banner-badge {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  background: rgba(242, 101, 17, 0.22);
-  color: #ffb07a;
-  border: 1px solid rgba(242, 101, 17, 0.55);
-  padding: 2px 8px;
-  border-radius: 999px;
-}
-
-.module-banner-status {
-  font-size: 12.5px;
-  color: #e4d7cc;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #22c55e;
-  display: inline-block;
-}
-
-.status-dot.loading {
-  background: var(--brand-orange-bright);
-  animation: pulse 1.2s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(0.85); }
-}
-
 /* ============================================================================
  * NWS Forecast Zone Selector Bar (Replaces weather-tools text hyperlinks)
  * ========================================================================== */
@@ -354,17 +315,6 @@ body.is-embed .weather-module {
   background: var(--brand-espresso);
   border-color: var(--brand-espresso);
   color: #ffffff;
-}
-
-.zone-chip.active .zone-chip-id {
-  color: #ffb07a;
-}
-
-.zone-chip-id {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--brand-rust);
-  font-variant-numeric: tabular-nums;
 }
 
 .zone-chip-alert {
@@ -575,6 +525,12 @@ body.is-embed .weather-module {
   color: var(--text-secondary);
 }
 
+.search-option-tag.out {
+  background: var(--alert-advisory-bg);
+  color: var(--alert-advisory-text);
+  border: 1px solid var(--brand-orange-tint-border);
+}
+
 .search-option-submit {
   background: var(--surface-subtle);
   border-top: 1px solid var(--border);
@@ -743,6 +699,58 @@ body.is-embed .weather-module {
 
 .map-pin-hint button:hover {
   background: var(--brand-orange-hover);
+}
+
+/* Temporary out-of-range / status toast over the map */
+.map-notice {
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  transform: translate(-50%, -6px);
+  z-index: 11;
+  max-width: min(440px, calc(100% - 24px));
+  background: var(--alert-advisory-bg);
+  border: 1px solid var(--alert-advisory-border);
+  border-left-width: 4px;
+  color: var(--alert-advisory-text);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.18s, transform 0.18s, visibility 0.18s;
+}
+
+.map-notice.visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+/* Shown inside #map when the MapLibre CDN script fails to load */
+.map-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+  background: var(--surface-muted);
+}
+
+/* Auto-height iframe embeds must not size the map from the iframe viewport height */
+@media (max-width: 860px) {
+  body.is-embed .map-stage {
+    height: auto;
+    min-height: 460px;
+  }
 }
 
 /* Custom EWAIC Jackalope Mascot Pin Marker */
@@ -1119,37 +1127,6 @@ body.is-embed .weather-module {
 .segmented button.active {
   background: var(--brand-espresso);
   color: #ffffff;
-}
-
-.pager-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.pager-btn {
-  appearance: none;
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text-primary);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  padding: 4px 8px;
-  border-radius: 5px;
-  cursor: pointer;
-}
-
-.pager-btn:hover:not(:disabled) {
-  border-color: var(--brand-orange);
-  color: var(--brand-rust);
-}
-
-.pager-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
 }
 
 /* CAIC-inspired Point Forecast Table */
@@ -1579,6 +1556,14 @@ body.is-embed .weather-module {
   padding: 13px 14px;
   color: #991b1b;
   font-size: 13.5px;
+}
+
+/* Out-of-range (informational) variant of the error card */
+.error-box.notice {
+  background: var(--alert-advisory-bg);
+  border-color: var(--brand-orange-tint-border);
+  border-left-color: var(--alert-advisory-border);
+  color: var(--alert-advisory-text);
 }
 
 .error-box strong {

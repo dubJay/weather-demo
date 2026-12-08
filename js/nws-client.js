@@ -10,38 +10,180 @@
  *  - Wyoming geocoding via OpenStreetMap Nominatim + curated backcountry POIs
  */
 
-import { EWAIC_ZONES, ZONE_BY_ID, CURATED_LOCATIONS } from './config.js';
+import {
+  EWAIC_ZONES,
+  ZONE_BY_ID,
+  CURATED_LOCATIONS,
+  WYOMING_BOUNDS,
+  POINT_FORECAST_MAX_MILES
+} from './config.js';
 
 const NWS_BASE = 'https://api.weather.gov';
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const MAX_CACHE_ENTRIES = 120;
+const DEFAULT_TIMEOUT_MS = 12000;
 const cache = new Map();
+const inFlight = new Map();
 
-async function fetchJson(url, { accept = 'application/geo+json', ttl = CACHE_TTL_MS } = {}) {
-  const cached = cache.get(url);
+function makeAbortError() {
+  try {
+    return new DOMException('The request was cancelled.', 'AbortError');
+  } catch {
+    const err = new Error('The request was cancelled.');
+    err.name = 'AbortError';
+    return err;
+  }
+}
+
+function cacheSet(key, data) {
+  cache.delete(key); // re-insert so Map order tracks recency of write
+  cache.set(key, { ts: Date.now(), data });
+  while (cache.size > MAX_CACHE_ENTRIES) {
+    cache.delete(cache.keys().next().value); // evict oldest
+  }
+}
+
+/**
+ * Creates an AbortSignal that fires on caller abort OR timeout (Safari-safe;
+ * does not rely on AbortSignal.any / AbortSignal.timeout). Always call cleanup().
+ */
+function createRequestSignal(callerSignal, timeoutMs) {
+  const controller = new AbortController();
+  let timedOut = false;
+  const onCallerAbort = () => controller.abort();
+  if (callerSignal) {
+    if (callerSignal.aborted) controller.abort();
+    else callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+  }
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  return {
+    signal: controller.signal,
+    didTimeOut: () => timedOut,
+    cleanup() {
+      clearTimeout(timer);
+      if (callerSignal) callerSignal.removeEventListener('abort', onCallerAbort);
+    }
+  };
+}
+
+function normalizeFetchError(err, { timedOut, callerSignal, service = 'weather service' }) {
+  if (callerSignal && callerSignal.aborted) return makeAbortError();
+  if (timedOut) {
+    const e = new Error(`The ${service} took too long to respond. Please try again.`);
+    e.code = 'TIMEOUT';
+    return e;
+  }
+  if (err && err.name === 'AbortError') return err;
+  if (err && err.status) return err;
+  const e = new Error(`Could not reach the ${service}. Check your connection and try again.`);
+  e.code = 'NETWORK';
+  return e;
+}
+
+/** Rejects only this caller when its signal aborts; the shared request keeps going. */
+function raceWithSignal(promise, signal) {
+  if (!signal) return promise;
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(makeAbortError());
+      return;
+    }
+    const onAbort = () => reject(makeAbortError());
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
+
+function startSharedRequest(key, url, accept, timeoutMs) {
+  const p = (async () => {
+    await null; // ensure inFlight.set() below happens before any cleanup in finally
+    const req = createRequestSignal(null, timeoutMs);
+    try {
+      let res;
+      try {
+        res = await fetch(url, { headers: { Accept: accept }, signal: req.signal });
+        if (!res.ok) {
+          let detail = '';
+          try {
+            const errBody = await res.json();
+            detail = errBody.detail || errBody.title || '';
+          } catch {
+            // ignore non-JSON error bodies
+          }
+          const err = new Error(detail || `NWS API request failed (${res.status})`);
+          err.status = res.status;
+          throw err;
+        }
+        const data = await res.json();
+        cacheSet(key, data);
+        return data;
+      } catch (err) {
+        throw normalizeFetchError(err, { timedOut: req.didTimeOut() });
+      }
+    } finally {
+      req.cleanup();
+      if (inFlight.get(key) === p) inFlight.delete(key);
+    }
+  })();
+  inFlight.set(key, p);
+  return p;
+}
+
+async function fetchJson(
+  url,
+  { accept = 'application/geo+json', ttl = CACHE_TTL_MS, signal, timeoutMs = DEFAULT_TIMEOUT_MS } = {}
+) {
+  if (signal && signal.aborted) throw makeAbortError();
+
+  const key = `${accept}|${url}`;
+  const cached = cache.get(key);
   if (cached && Date.now() - cached.ts < ttl) {
     return cached.data;
   }
 
-  const res = await fetch(url, {
-    headers: { Accept: accept }
-  });
+  const shared = inFlight.get(key) || startSharedRequest(key, url, accept, timeoutMs);
+  return raceWithSignal(shared, signal);
+}
 
-  if (!res.ok) {
-    let detail = '';
-    try {
-      const errBody = await res.json();
-      detail = errBody.detail || errBody.title || '';
-    } catch {
-      // ignore non-JSON error bodies
-    }
-    const err = new Error(detail || `NWS API request failed (${res.status})`);
-    err.status = res.status;
-    throw err;
+/* ============================================================================
+ * Wyoming Boundary Guard (100-mile point-forecast radius)
+ * ========================================================================== */
+
+const EARTH_RADIUS_MILES = 3958.7613;
+
+/**
+ * Great-circle (haversine) distance in statute miles from (lat, lon) to the
+ * nearest point of the Wyoming bounding box. 0 when inside; Infinity if invalid.
+ */
+export function distanceFromWyomingMiles(lat, lon) {
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lon) ||
+    lat < -90 ||
+    lat > 90 ||
+    lon < -180 ||
+    lon > 180
+  ) {
+    return Infinity;
   }
+  const clampedLat = Math.min(Math.max(lat, WYOMING_BOUNDS.minLat), WYOMING_BOUNDS.maxLat);
+  const clampedLon = Math.min(Math.max(lon, WYOMING_BOUNDS.minLon), WYOMING_BOUNDS.maxLon);
+  if (lat === clampedLat && lon === clampedLon) return 0;
 
-  const data = await res.json();
-  cache.set(url, { ts: Date.now(), data });
-  return data;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(clampedLat - lat);
+  const dLon = toRad(clampedLon - lon);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat)) * Math.cos(toRad(clampedLat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * EARTH_RADIUS_MILES * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+export function isWithinWyomingRadius(lat, lon, maxMiles = POINT_FORECAST_MAX_MILES) {
+  return distanceFromWyomingMiles(lat, lon) <= maxMiles;
 }
 
 /* ============================================================================
@@ -362,44 +504,53 @@ function normalizeAlert(p) {
 
 /**
  * Fetches the official NWS Zone (Polygon) forecast + active alerts for a zoneId.
+ * Known zones (ZONE_BY_ID or caller-supplied zoneMeta from local zones.geojson)
+ * skip the extra zone-metadata call: 2 NWS requests (forecast + alerts) instead of 3.
  */
-export async function fetchZoneForecast(zoneId) {
-  const config = ZONE_BY_ID[zoneId] || {
+export async function fetchZoneForecast(zoneId, { signal, zoneMeta } = {}) {
+  const known = ZONE_BY_ID[zoneId] || null;
+  const config = known || {
     id: zoneId,
-    label: zoneId,
-    shortLabel: zoneId,
-    defaultCwa: 'CYS',
+    label: zoneMeta?.label || zoneId,
+    shortLabel: zoneMeta?.shortLabel || zoneMeta?.label || zoneId,
+    defaultCwa: zoneMeta?.cwa || 'CYS',
     nwsOfficeName: 'National Weather Service',
     nwsUrl: `https://forecast.weather.gov/MapClick.php?zoneid=${zoneId}`
   };
+  const needMeta = !known && !zoneMeta;
 
   const [forecastRes, zoneMetaRes, alertsRes] = await Promise.allSettled([
-    fetchJson(`${NWS_BASE}/zones/forecast/${zoneId}/forecast`),
-    fetchJson(`${NWS_BASE}/zones/forecast/${zoneId}`, { ttl: 30 * 60 * 1000 }),
-    fetchJson(`${NWS_BASE}/alerts/active/zone/${zoneId}`, { ttl: 3 * 60 * 1000 })
+    fetchJson(`${NWS_BASE}/zones/forecast/${zoneId}/forecast`, { signal }),
+    needMeta
+      ? fetchJson(`${NWS_BASE}/zones/forecast/${zoneId}`, { ttl: 30 * 60 * 1000, signal })
+      : Promise.resolve(null),
+    fetchJson(`${NWS_BASE}/alerts/active/zone/${zoneId}`, { ttl: 3 * 60 * 1000, signal })
   ]);
 
   let forecastData = null;
   if (forecastRes.status === 'fulfilled') {
     forecastData = forecastRes.value;
   } else {
+    if (forecastRes.reason?.name === 'AbortError') throw forecastRes.reason;
     // Fallback to /zones/land/{zoneId}/forecast
-    forecastData = await fetchJson(`${NWS_BASE}/zones/land/${zoneId}/forecast`);
+    forecastData = await fetchJson(`${NWS_BASE}/zones/land/${zoneId}/forecast`, { signal });
   }
 
   const fProps = forecastData.properties || forecastData;
-  const zProps = zoneMetaRes.status === 'fulfilled' ? zoneMetaRes.value.properties || {} : {};
+  const zProps =
+    zoneMetaRes.status === 'fulfilled' && zoneMetaRes.value ? zoneMetaRes.value.properties || {} : {};
   const alerts =
     alertsRes.status === 'fulfilled'
       ? (alertsRes.value.features || []).map((f) => normalizeAlert(f.properties || {}))
       : [];
 
-  const cwa = (Array.isArray(zProps.cwa) && zProps.cwa[0]) || config.defaultCwa;
+  const cwa =
+    zoneMeta?.cwa || (Array.isArray(zProps.cwa) && zProps.cwa[0]) || config.defaultCwa;
 
   return {
     zoneId,
     config,
-    officialName: zProps.name || config.label,
+    officialName: zoneMeta?.officialName || zProps.name || config.label,
     cwa,
     state: zProps.state || 'WY',
     updated: fProps.updated || null,
@@ -412,10 +563,11 @@ export async function fetchZoneForecast(zoneId) {
 /**
  * Fetches the latest NWS Area Forecast Discussion (AFD) for a Weather Forecast Office (CWA).
  */
-export async function fetchAreaForecastDiscussion(cwa) {
+export async function fetchAreaForecastDiscussion(cwa, { signal } = {}) {
   const list = await fetchJson(`${NWS_BASE}/products/types/AFD/locations/${cwa}`, {
     accept: 'application/ld+json',
-    ttl: 10 * 60 * 1000
+    ttl: 10 * 60 * 1000,
+    signal
   });
   const items = list['@graph'] || [];
   if (!items.length) {
@@ -424,7 +576,8 @@ export async function fetchAreaForecastDiscussion(cwa) {
   const latestUrl = items[0]['@id'];
   const product = await fetchJson(latestUrl, {
     accept: 'application/ld+json',
-    ttl: 10 * 60 * 1000
+    ttl: 10 * 60 * 1000,
+    signal
   });
   return {
     cwa,
@@ -473,6 +626,22 @@ function toMph(val, uom = '') {
 }
 
 /**
+ * Calls cb(item, overlapMs, interval) for each non-null series value whose
+ * valid-time interval overlaps [pStart, pEnd]. Returns false if series is unusable.
+ */
+function forEachOverlappingValue(series, pStart, pEnd, cb) {
+  if (!series || !Array.isArray(series.values)) return false;
+  for (const item of series.values) {
+    if (item.value == null) continue;
+    const iv = parseValidTimeInterval(item.validTime);
+    if (!iv) continue;
+    const overlap = Math.min(iv.end, pEnd) - Math.max(iv.start, pStart);
+    if (overlap > 0) cb(item, overlap, iv);
+  }
+  return true;
+}
+
+/**
  * Aggregates NWS gridpoint time-series data into each 12-hour forecast period window.
  */
 function enrichPeriodsWithGridData(periods, gridProps) {
@@ -484,55 +653,31 @@ function enrichPeriodsWithGridData(periods, gridProps) {
   const skySeries = gridProps.skyCover;
 
   const sumAccumulation = (series, pStart, pEnd) => {
-    if (!series || !Array.isArray(series.values)) return null;
     let total = 0;
     let matched = false;
-    for (const item of series.values) {
-      if (item.value == null) continue;
-      const iv = parseValidTimeInterval(item.validTime);
-      if (!iv) continue;
-      const overlap = Math.min(iv.end, pEnd) - Math.max(iv.start, pStart);
-      if (overlap > 0) {
-        const fraction = overlap / (iv.end - iv.start);
-        total += toInches(item.value, series.uom) * fraction;
-        matched = true;
-      }
-    }
-    return matched ? total : null;
+    const ok = forEachOverlappingValue(series, pStart, pEnd, (item, overlap, iv) => {
+      total += toInches(item.value, series.uom) * (overlap / (iv.end - iv.start));
+      matched = true;
+    });
+    return ok && matched ? total : null;
   };
 
   const maxSpeedMph = (series, pStart, pEnd) => {
-    if (!series || !Array.isArray(series.values)) return null;
     let maxVal = null;
-    for (const item of series.values) {
-      if (item.value == null) continue;
-      const iv = parseValidTimeInterval(item.validTime);
-      if (!iv) continue;
-      const overlap = Math.min(iv.end, pEnd) - Math.max(iv.start, pStart);
-      if (overlap > 0) {
-        const mph = toMph(item.value, series.uom);
-        if (mph != null && (maxVal == null || mph > maxVal)) {
-          maxVal = mph;
-        }
-      }
-    }
+    forEachOverlappingValue(series, pStart, pEnd, (item) => {
+      const mph = toMph(item.value, series.uom);
+      if (mph != null && (maxVal == null || mph > maxVal)) maxVal = mph;
+    });
     return maxVal != null ? Math.round(maxVal) : null;
   };
 
   const avgPercent = (series, pStart, pEnd) => {
-    if (!series || !Array.isArray(series.values)) return null;
     let weighted = 0;
     let weightSum = 0;
-    for (const item of series.values) {
-      if (item.value == null) continue;
-      const iv = parseValidTimeInterval(item.validTime);
-      if (!iv) continue;
-      const overlap = Math.min(iv.end, pEnd) - Math.max(iv.start, pStart);
-      if (overlap > 0) {
-        weighted += item.value * overlap;
-        weightSum += overlap;
-      }
-    }
+    forEachOverlappingValue(series, pStart, pEnd, (item, overlap) => {
+      weighted += item.value * overlap;
+      weightSum += overlap;
+    });
     return weightSum > 0 ? Math.round(weighted / weightSum) : null;
   };
 
@@ -560,12 +705,25 @@ function enrichPeriodsWithGridData(periods, gridProps) {
  * Fetches NWS Point Forecast data for any lat/lon in the US.
  * Hourly data is lazy-loaded via fetchHourlyForecast() only when requested.
  */
-export async function fetchPointForecast(lat, lon) {
+export async function fetchPointForecast(lat, lon, { signal } = {}) {
+  const dist = distanceFromWyomingMiles(Number(lat), Number(lon));
+  if (!Number.isFinite(dist) || dist > POINT_FORECAST_MAX_MILES) {
+    const err = new Error(
+      `Point forecasts are limited to Wyoming and within ${POINT_FORECAST_MAX_MILES} miles of the Wyoming border${
+        Number.isFinite(dist) ? ` (~${Math.round(dist)} miles outside Wyoming)` : ''
+      }.`
+    );
+    err.code = 'OUT_OF_RANGE';
+    err.distanceMiles = Number.isFinite(dist) ? Math.round(dist) : null;
+    throw err;
+  }
+
   const latStr = Number(lat).toFixed(4);
   const lonStr = Number(lon).toFixed(4);
 
   const pointMeta = await fetchJson(`${NWS_BASE}/points/${latStr},${lonStr}`, {
-    ttl: 30 * 60 * 1000
+    ttl: 30 * 60 * 1000,
+    signal
   });
   const pProps = pointMeta.properties || {};
 
@@ -574,9 +732,9 @@ export async function fetchPointForecast(lat, lon) {
   }
 
   const [forecastRes, gridRes, alertsRes] = await Promise.allSettled([
-    fetchJson(pProps.forecast),
-    pProps.forecastGridData ? fetchJson(pProps.forecastGridData) : Promise.resolve(null),
-    fetchJson(`${NWS_BASE}/alerts/active?point=${latStr},${lonStr}`, { ttl: 3 * 60 * 1000 })
+    fetchJson(pProps.forecast, { signal }),
+    pProps.forecastGridData ? fetchJson(pProps.forecastGridData, { signal }) : Promise.resolve(null),
+    fetchJson(`${NWS_BASE}/alerts/active?point=${latStr},${lonStr}`, { ttl: 3 * 60 * 1000, signal })
   ]);
 
   if (forecastRes.status !== 'fulfilled') {
@@ -628,9 +786,9 @@ export async function fetchPointForecast(lat, lon) {
 /**
  * Lazily fetches 48-hour NWS hourly forecast only when the user opens the Hourly tab.
  */
-export async function fetchHourlyForecast(hourlyUrl) {
+export async function fetchHourlyForecast(hourlyUrl, { signal } = {}) {
   if (!hourlyUrl) return [];
-  const data = await fetchJson(hourlyUrl);
+  const data = await fetchJson(hourlyUrl, { signal });
   const props = data.properties || {};
   return (props.periods || []).slice(0, 48);
 }
@@ -640,10 +798,11 @@ export async function fetchHourlyForecast(hourlyUrl) {
  * ========================================================================== */
 
 export function parseCoordinateQuery(query) {
-  const m = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(query);
+  const m = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(String(query ?? ''));
   if (!m) return null;
   const a = Number(m[1]);
   const b = Number(m[2]);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
   if (a >= 24 && a <= 50 && b >= -125 && b <= -66) {
     return { lat: a, lon: b };
   }
@@ -651,7 +810,7 @@ export function parseCoordinateQuery(query) {
 }
 
 export function searchLocalSuggestions(query) {
-  const q = query.trim().toLowerCase();
+  const q = String(query ?? '').trim().toLowerCase();
   if (!q) return [];
 
   const matches = [];
@@ -659,12 +818,16 @@ export function searchLocalSuggestions(query) {
   // Direct coordinate input
   const coords = parseCoordinateQuery(query);
   if (coords) {
+    const inRange = isWithinWyomingRadius(coords.lat, coords.lon);
     matches.push({
       type: 'point',
       name: `${coords.lat.toFixed(4)}°, ${coords.lon.toFixed(4)}°`,
-      subtitle: 'Custom coordinates · Point Forecast',
+      subtitle: inRange
+        ? 'Custom coordinates · Point Forecast'
+        : `Outside ${POINT_FORECAST_MAX_MILES}-mile Wyoming forecast area`,
       lat: coords.lat,
-      lon: coords.lon
+      lon: coords.lon,
+      ...(inRange ? {} : { outOfRange: true })
     });
   }
 
@@ -703,58 +866,95 @@ export function searchLocalSuggestions(query) {
   return matches.slice(0, 7);
 }
 
+const NOMINATIM_CACHE_MAX = 50;
+const NOMINATIM_TIMEOUT_MS = 10000;
 const nominatimCache = new Map();
-let lastNominatimRequestTs = 0;
+let nextNominatimSlotTs = 0;
+
+function abortableDelay(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal && signal.aborted) {
+      reject(makeAbortError());
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(makeAbortError());
+    };
+    const timer = setTimeout(() => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
 
 /**
  * Explicit-submission-only Wyoming geocoder via OSM Nominatim.
  * Strictly honors OSM's usage policy (never called on keystrokes; cached & throttled >= 1.1s).
+ * Search is bounded to the ~100-mile Wyoming buffer and results are re-filtered
+ * with isWithinWyomingRadius() so out-of-range places are never returned.
  */
 export async function searchNominatimWyoming(query, signal) {
-  const q = query.trim();
+  const q = String(query ?? '').trim();
   if (q.length < 2) return [];
 
   const cacheKey = q.toLowerCase();
   if (nominatimCache.has(cacheKey)) {
     return nominatimCache.get(cacheKey);
   }
+  if (signal && signal.aborted) throw makeAbortError();
 
+  // Reserve the next throttle slot synchronously so concurrent calls queue up correctly
   const now = Date.now();
-  const waitMs = Math.max(0, 1100 - (now - lastNominatimRequestTs));
-  if (waitMs > 0) {
-    await new Promise((resolve) => setTimeout(resolve, waitMs));
-  }
-  lastNominatimRequestTs = Date.now();
+  const slot = Math.max(now, nextNominatimSlotTs);
+  nextNominatimSlotTs = slot + 1100;
+  if (slot > now) await abortableDelay(slot - now, signal);
 
   const params = new URLSearchParams({
     format: 'json',
     limit: '5',
     countrycodes: 'us',
-    viewbox: '-111.1,45.05,-104.0,40.95',
+    viewbox: '-113.1,46.5,-102.0,39.5',
     bounded: '1',
     q
   });
 
-  const res = await fetch(`https://nominatim.openstreetmap.org/search?${params.toString()}`, {
-    headers: { Accept: 'application/json' },
-    signal
-  });
-  if (!res.ok) return [];
-  const rows = await res.json();
+  const req = createRequestSignal(signal, NOMINATIM_TIMEOUT_MS);
+  let rows;
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?${params.toString()}`, {
+      headers: { Accept: 'application/json' },
+      signal: req.signal
+    });
+    if (!res.ok) return [];
+    rows = await res.json();
+  } catch (err) {
+    throw normalizeFetchError(err, {
+      timedOut: req.didTimeOut(),
+      callerSignal: signal,
+      service: 'place search service'
+    });
+  } finally {
+    req.cleanup();
+  }
 
-  const results = rows.map((r) => {
-    const parts = String(r.display_name || '').split(',').map((s) => s.trim());
-    const name = parts[0] || q;
-    const subtitle = parts.slice(1, 3).join(', ') || 'Wyoming';
-    return {
-      type: 'point',
-      name,
-      subtitle,
-      lat: Number(r.lat),
-      lon: Number(r.lon)
-    };
-  });
+  const results = (Array.isArray(rows) ? rows : [])
+    .map((r) => {
+      const parts = String(r.display_name || '').split(',').map((s) => s.trim());
+      return {
+        type: 'point',
+        name: parts[0] || q,
+        subtitle: parts.slice(1, 3).join(', ') || 'Wyoming',
+        lat: Number(r.lat),
+        lon: Number(r.lon)
+      };
+    })
+    .filter((r) => isWithinWyomingRadius(r.lat, r.lon));
 
   nominatimCache.set(cacheKey, results);
+  while (nominatimCache.size > NOMINATIM_CACHE_MAX) {
+    nominatimCache.delete(nominatimCache.keys().next().value);
+  }
   return results;
 }
