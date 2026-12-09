@@ -31,7 +31,8 @@ import {
 } from './avalanche-client.js';
 import {
   fetchObservations,
-  fetchObservationDetail
+  fetchObservationDetail,
+  getDemoObservations
 } from './observations-client.js';
 import {
   fetchSnotelCatalog,
@@ -141,10 +142,10 @@ const state = {
   avProductRequestSeq: 0,
   avDangerDay: 'current', // 'current' | 'tomorrow'
 
-  // Observations state (native API vs embed fallback)
+  // Observations state (native API vs fallback + optional sample preview)
   obsData: null,
   obsLoading: false,
-  obsEmbedView: initUrl.obsView || 'observations', // 'observations' | 'avalanches'
+  obsDemoEnabled: new URLSearchParams(window.location.search).get('obsdemo') === '1',
   selectedObsId: null,
   obsDetail: null,
   obsDetailLoading: false,
@@ -1074,14 +1075,21 @@ function setWebcamLayersVisibility(visible) {
 
 const OBS_LAYER_IDS = ['ewa-obs-circles'];
 
+function getActiveObsSource() {
+  if (state.obsData?.mode === 'native' && state.obsData?.geojson) return state.obsData;
+  if (state.obsDemoEnabled) return getDemoObservations();
+  return null;
+}
+
 function addOrRefreshObsLayers() {
   if (!isMapReady()) return;
-  const isNative = state.obsData?.mode === 'native' && state.obsData?.geojson;
-  const visibility = state.features.observations && isNative ? 'visible' : 'none';
-  const fc = isNative
+  const activeSrc = getActiveObsSource();
+  const hasMarkers = Boolean(activeSrc?.geojson?.features?.length);
+  const visibility = state.features.observations && hasMarkers ? 'visible' : 'none';
+  const fc = hasMarkers
     ? {
         type: 'FeatureCollection',
-        features: (state.obsData.geojson.features || []).map((f) => ({
+        features: (activeSrc.geojson.features || []).map((f) => ({
           ...f,
           properties: {
             ...f.properties,
@@ -1120,7 +1128,7 @@ function addOrRefreshObsLayers() {
 
 function setObsLayersVisibility(visible) {
   if (!map) return;
-  const vis = visible && state.obsData?.mode === 'native' ? 'visible' : 'none';
+  const vis = visible && Boolean(getActiveObsSource()) ? 'visible' : 'none';
   for (const id of OBS_LAYER_IDS) {
     if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis);
   }
@@ -1471,7 +1479,7 @@ function bindMapHandlers() {
       ...(state.features.snotel ? ['ewa-snotel-circles'] : []),
       ...(state.features.webcams ? ['ewa-webcams-markers', 'ewa-webcams-fov-fill'] : []),
       ...(state.features.shelters ? ['ewa-shelter-markers'] : []),
-      ...(state.features.observations && state.obsData?.mode === 'native' ? ['ewa-obs-circles'] : [])
+      ...(state.features.observations && Boolean(getActiveObsSource()) ? ['ewa-obs-circles'] : [])
     ].filter((id) => map.getLayer(id));
     if (topLayers.length && map.queryRenderedFeatures(e.point, { layers: topLayers }).length) return;
     const p = e.features[0].properties || {};
@@ -1492,7 +1500,7 @@ function bindMapHandlers() {
       ...(state.features.snotel ? ['ewa-snotel-circles'] : []),
       ...(state.features.webcams ? ['ewa-webcams-markers', 'ewa-webcams-fov-fill'] : []),
       ...(state.features.shelters ? ['ewa-shelter-markers'] : []),
-      ...(state.features.observations && state.obsData?.mode === 'native' ? ['ewa-obs-circles'] : [])
+      ...(state.features.observations && Boolean(getActiveObsSource()) ? ['ewa-obs-circles'] : [])
     ].filter((id) => map.getLayer(id));
     if (topLayers.length && map.queryRenderedFeatures(e.point, { layers: topLayers }).length) return;
 
@@ -1568,7 +1576,7 @@ function bindMapHandlers() {
       }
     }
 
-    if (state.features.observations && state.obsData?.mode === 'native' && map.getLayer('ewa-obs-circles')) {
+    if (state.features.observations && Boolean(getActiveObsSource()) && map.getLayer('ewa-obs-circles')) {
       const obsHits = map.queryRenderedFeatures(e.point, { layers: ['ewa-obs-circles'] });
       if (obsHits.length && obsHits[0].properties?.id) {
         selectObservation(obsHits[0].properties.id, { fly: false });
@@ -1671,10 +1679,6 @@ function getCurrentUrlState({ includeCamera = false } = {}) {
     const views = Array.isArray(cam?.views) ? cam.views : [];
     const vIdx = views.findIndex((v) => v.id === state.selectedViewId);
     if (vIdx > 0) out.webcamViewIdx = vIdx;
-  }
-
-  if (state.features.observations && state.obsEmbedView && state.obsEmbedView !== 'observations') {
-    out.obsView = state.obsEmbedView;
   }
 
   if (state.features.point && state.pinCoords) {
@@ -1953,9 +1957,7 @@ async function setObservationsEnabled(enabled) {
         const res = await fetchObservations({ days: 14 });
         if (!state.features.observations) return;
         state.obsData = res;
-        if (res.mode === 'native') {
-          addOrRefreshObsLayers();
-        }
+        addOrRefreshObsLayers();
       } catch (err) {
         console.warn('Observations load fallback:', err);
       } finally {
@@ -1965,14 +1967,13 @@ async function setObservationsEnabled(enabled) {
         }
       }
     } else {
-      if (state.obsData?.mode === 'native') {
-        addOrRefreshObsLayers();
-        setObsLayersVisibility(true);
-      }
+      addOrRefreshObsLayers();
+      setObsLayersVisibility(true);
       openDrawer('observations');
     }
   } else {
     state.obsRequestSeq++;
+    state.obsDemoEnabled = false;
     state.selectedObsId = null;
     state.obsDetail = null;
     setObsLayersVisibility(false);
@@ -1987,7 +1988,8 @@ async function setObservationsEnabled(enabled) {
 
 async function selectObservation(obsId, { fly = false } = {}) {
   if (!obsId) return;
-  const obs = state.obsData?.byId?.[obsId] || null;
+  const activeSrc = getActiveObsSource();
+  const obs = activeSrc?.byId?.[obsId] || null;
   state.selectedObsId = obsId;
   state.obsDetail = obs;
   addOrRefreshObsLayers();
@@ -1997,6 +1999,13 @@ async function selectObservation(obsId, { fly = false } = {}) {
   }
 
   openDrawer('observations');
+
+  // Never hit NAC detail API for synthetic demo preview items
+  if (obs?.isDemo) {
+    state.obsDetailLoading = false;
+    renderPanel();
+    return;
+  }
 
   const reqSeq = ++state.obsRequestSeq;
   state.obsDetailLoading = true;
@@ -2242,14 +2251,14 @@ function setZoneEnabled(enabled) {
 }
 
 function closeDrawer() {
-  // Closing the drawer toggles OFF Point Forecast, Zone Forecast, and embed-mode Observations,
-  // while keeping active map layers (Avalanche, SNOTEL, Webcams, native Observations) ON.
+  // Closing the drawer toggles OFF Point Forecast, Zone Forecast, and marker-less Observations fallback,
+  // while keeping active map layers (Avalanche, SNOTEL, Webcams, native/sample Observations) ON.
   state.features.point = false;
   state.features.zone = false;
-  if (state.features.observations && state.obsData?.mode !== 'native') {
+  if (state.features.observations && !getActiveObsSource()) {
     state.features.observations = false;
     state.obsRequestSeq++;
-    if (dom.panelBody) dom.panelBody.innerHTML = ''; // unload embed iframe cleanly
+    if (dom.panelBody) dom.panelBody.innerHTML = '';
   }
   syncPointMarkerVisibility();
   syncHeaderToggles();
@@ -4050,6 +4059,74 @@ function renderWebcamPanel() {
   `;
 }
 
+function renderObsDetailHtml(selected, { submitBtnHtml = '', isDemo = false } = {}) {
+  const dt = selected.observedAt ? formatMountainTime(selected.observedAt) : '';
+  const badges = [];
+  if (selected.instability?.avalanches) {
+    badges.push(`<span class="obs-badge warn">Avalanches${selected.avalanchesCount ? ` (${selected.avalanchesCount})` : ''}</span>`);
+  }
+  if (selected.instability?.cracking) badges.push('<span class="obs-badge">Cracking</span>');
+  if (selected.instability?.collapsing) badges.push('<span class="obs-badge">Collapsing</span>');
+  if (selected.observerType) badges.push(`<span class="obs-badge">${escapeHtml(selected.observerType)}</span>`);
+
+  const mediaHtml = (selected.media || [])
+    .map((m) => {
+      const u = typeof m.url === 'object' ? m.url : { large: m.url, thumbnail: m.url };
+      const thumb = safeHref(u.thumbnail || u.medium || u.large || u.original);
+      const full = safeHref(u.large || u.original || u.medium || thumb);
+      if (!thumb || !full) return '';
+      return `<a class="nac-media-item" href="${escapeHtml(full)}" target="_blank" rel="noopener noreferrer">
+        <img src="${escapeHtml(thumb)}" alt="${escapeHtml(m.caption || selected.locationName)}" loading="lazy" referrerpolicy="no-referrer" />
+        ${m.caption ? `<span>${escapeHtml(m.caption)}</span>` : ''}
+      </a>`;
+    })
+    .filter(Boolean)
+    .join('');
+
+  const permHref = safeHref(selected.permalink);
+
+  return `
+    <div class="obs-toolbar">
+      <button type="button" class="btn-secondary" data-action="obs-back">${isDemo ? '← All Sample Observations' : '← All Observations'}</button>
+      ${submitBtnHtml}
+    </div>
+    <div class="forecast-kicker">
+      <span class="kicker-pill">${isDemo ? 'SAMPLE OBSERVATION' : 'FIELD OBSERVATION'}</span>
+      ${dt ? `<span class="updated-stamp">${escapeHtml(dt)}</span>` : ''}
+    </div>
+    <h3 class="snotel-title">${escapeHtml(selected.locationName)}</h3>
+    <p class="snotel-meta">${escapeHtml([selected.zoneName, selected.organization].filter(Boolean).join(' · '))}</p>
+    ${badges.length ? `<div class="obs-badges">${badges.join('')}</div>` : ''}
+    ${!isDemo && state.obsDetailLoading ? '<div class="nac-loading-note">Loading full observation details…</div>' : ''}
+    ${selected.summary ? `<div class="nac-prose"><p>${escapeHtml(selected.summary)}</p></div>` : ''}
+    ${mediaHtml ? `<div class="nac-media-grid">${mediaHtml}</div>` : ''}
+    ${permHref ? `<div class="panel-links">${externalLinkHtml(permHref, 'View Full Observation ↗')}</div>` : ''}
+  `;
+}
+
+function renderObsListHtml(list) {
+  return `
+    <div class="obs-list">
+      ${list
+        .map((o) => {
+          const dt = o.observedAt ? formatMountainTime(o.observedAt) : '';
+          const flags = [];
+          if (o.instability?.avalanches) flags.push('<span class="obs-badge warn">Avalanches</span>');
+          if (o.instability?.cracking) flags.push('<span class="obs-badge">Cracking</span>');
+          if (o.instability?.collapsing) flags.push('<span class="obs-badge">Collapsing</span>');
+          return `
+            <button type="button" class="obs-item" data-action="pick-obs" data-obs-id="${escapeHtml(o.id)}">
+              <span class="obs-item-title">${escapeHtml(o.locationName)}</span>
+              <span class="obs-item-meta">${escapeHtml([dt, o.zoneName, o.observerType].filter(Boolean).join(' · '))}</span>
+              ${flags.length ? `<div class="obs-badges">${flags.join('')}</div>` : ''}
+            </button>
+          `;
+        })
+        .join('')}
+    </div>
+  `;
+}
+
 function renderObservationsPanel() {
   if (state.obsLoading && !state.obsData) {
     dom.panelBody.innerHTML = renderLoadingHtml('Loading field observations…', 'Checking NAC Avalanche.org observations feed');
@@ -4060,82 +4137,63 @@ function renderObservationsPanel() {
   const submitHref = safeHref(data?.submitUrl || OBSERVATIONS_SUBMIT_URL) || OBSERVATIONS_SUBMIT_URL;
   const submitBtnHtml = `<a class="obs-submit-btn" href="${escapeHtml(submitHref)}" target="_blank" rel="noopener noreferrer">Submit Obs ↗</a>`;
 
-  // Embed mode (HTTP 401/403/CORS on non-authorized origins like localhost / github.io)
+  // Fallback mode (HTTP 401/403/CORS on non-authorized origins like github.io)
   if (!data || data.mode !== 'native') {
-    const view = state.obsEmbedView === 'avalanches' ? 'avalanches' : 'observations';
-    const iframeUrl = safeHref(
-      view === 'avalanches'
-        ? data?.avalanchesUrl || OBSERVATIONS_AVALANCHES_URL
-        : data?.embedUrl || OBSERVATIONS_EMBED_URL
-    );
+    const embedHref = safeHref(data?.embedUrl || OBSERVATIONS_EMBED_URL) || OBSERVATIONS_EMBED_URL;
+    const avalanchesHref = safeHref(data?.avalanchesUrl || OBSERVATIONS_AVALANCHES_URL) || OBSERVATIONS_AVALANCHES_URL;
+    const demoSrc = state.obsDemoEnabled ? getDemoObservations() : null;
+    const selectedDemo =
+      demoSrc && state.selectedObsId ? state.obsDetail || demoSrc.byId[state.selectedObsId] || null : null;
+
+    const demoSectionHtml = state.obsDemoEnabled
+      ? `
+        <div class="obs-demo-banner" role="note">
+          <strong>SAMPLE PREVIEW</strong> · Illustrative demo data (not live NAC reports)
+        </div>
+        ${
+          selectedDemo
+            ? renderObsDetailHtml(selectedDemo, { isDemo: true })
+            : renderObsListHtml(demoSrc.observations)
+        }
+      `
+      : '';
+
     dom.panelBody.innerHTML = `
       <div class="obs-wrap">
-        <div class="obs-toolbar">
-          <div class="obs-view-switch" role="group" aria-label="Observations view">
-            <button type="button" class="obs-view-btn ${view === 'observations' ? 'active' : ''}" data-action="obs-embed-view" data-view="observations" aria-pressed="${String(view === 'observations')}">Observations</button>
-            <button type="button" class="obs-view-btn ${view === 'avalanches' ? 'active' : ''}" data-action="obs-embed-view" data-view="avalanches" aria-pressed="${String(view === 'avalanches')}">Avalanches</button>
+        <section class="obs-fallback-card" aria-label="Field Observations">
+          <div class="obs-fallback-head">
+            <h3 class="obs-fallback-title">Field Observations</h3>
+            <span class="obs-fallback-badge">Live Markers on ewyoavalanche.org</span>
           </div>
-          ${submitBtnHtml}
-        </div>
-        <div class="obs-iframe-wrap">
-          ${iframeUrl ? `<iframe class="obs-iframe" src="${escapeHtml(iframeUrl)}" title="EWAIC ${view === 'avalanches' ? 'Avalanches' : 'Observations'}" loading="lazy"></iframe>` : ''}
-        </div>
-        <div class="obs-embed-note">
-          Live observation markers automatically activate on the map when served from an NAC-authorized domain (<code>ewyoavalanche.org</code>).
-        </div>
+          <p class="obs-fallback-note">
+            NAC restricts live observation API access to authorized domains. On <code>ewyoavalanche.org</code>, field reports automatically plot as interactive map markers here.
+          </p>
+          <div class="obs-fallback-actions">
+            <a class="btn-primary obs-fallback-link" href="${escapeHtml(embedHref)}" target="_blank" rel="noopener noreferrer">Open Live Observations ↗</a>
+            <div class="obs-fallback-secondary-row">
+              <a class="btn-secondary obs-fallback-link" href="${escapeHtml(avalanchesHref)}" target="_blank" rel="noopener noreferrer">Avalanche Activity ↗</a>
+              <a class="btn-secondary obs-fallback-link" href="${escapeHtml(submitHref)}" target="_blank" rel="noopener noreferrer">Submit Observation ↗</a>
+            </div>
+          </div>
+          <div class="obs-demo-toggle-row">
+            <button type="button" class="btn-secondary obs-demo-toggle-btn ${state.obsDemoEnabled ? 'is-active' : ''}" data-action="toggle-obs-demo" aria-pressed="${String(Boolean(state.obsDemoEnabled))}">
+              ${state.obsDemoEnabled ? 'Hide Sample Markers' : 'Preview Sample Map Markers'}
+            </button>
+          </div>
+        </section>
+        ${demoSectionHtml}
       </div>
     `;
     return;
   }
 
-  // Native mode (HTTP 200 on NAC-authorized origins)
+  // Native mode (HTTP 200 on NAC-authorized origins & localhost)
   const selected = state.selectedObsId ? state.obsDetail || data.byId[state.selectedObsId] || null : null;
 
   if (selected) {
-    const dt = selected.observedAt ? formatMountainTime(selected.observedAt) : '';
-    const badges = [];
-    if (selected.instability?.avalanches) {
-      badges.push(`<span class="obs-badge warn">Avalanches${selected.avalanchesCount ? ` (${selected.avalanchesCount})` : ''}</span>`);
-    }
-    if (selected.instability?.cracking) badges.push('<span class="obs-badge">Cracking</span>');
-    if (selected.instability?.collapsing) badges.push('<span class="obs-badge">Collapsing</span>');
-    if (selected.observerType) badges.push(`<span class="obs-badge">${escapeHtml(selected.observerType)}</span>`);
-
-    const mediaHtml = (selected.media || [])
-      .map((m) => {
-        const u = typeof m.url === 'object' ? m.url : { large: m.url, thumbnail: m.url };
-        const thumb = safeHref(u.thumbnail || u.medium || u.large || u.original);
-        const full = safeHref(u.large || u.original || u.medium || thumb);
-        if (!thumb || !full) return '';
-        return `<a class="nac-media-item" href="${escapeHtml(full)}" target="_blank" rel="noopener noreferrer">
-          <img src="${escapeHtml(thumb)}" alt="${escapeHtml(m.caption || selected.locationName)}" loading="lazy" referrerpolicy="no-referrer" />
-          ${m.caption ? `<span>${escapeHtml(m.caption)}</span>` : ''}
-        </a>`;
-      })
-      .filter(Boolean)
-      .join('');
-
-    const permHref = safeHref(selected.permalink);
-
     dom.panelBody.innerHTML = `
       <div class="obs-wrap">
-        <div class="obs-toolbar">
-          <button type="button" class="btn-secondary" data-action="obs-back">← All Observations</button>
-          ${submitBtnHtml}
-        </div>
-        <div class="forecast-kicker">
-          <span class="kicker-pill">FIELD OBSERVATION</span>
-          ${dt ? `<span class="updated-stamp">${escapeHtml(dt)}</span>` : ''}
-        </div>
-        <h3 class="snotel-title">${escapeHtml(selected.locationName)}</h3>
-        <p class="snotel-meta">${escapeHtml([selected.zoneName, selected.organization].filter(Boolean).join(' · '))}</p>
-        ${badges.length ? `<div class="obs-badges">${badges.join('')}</div>` : ''}
-        ${state.obsDetailLoading ? '<div class="nac-loading-note">Loading full observation details…</div>' : ''}
-        ${selected.summary ? `<div class="nac-prose"><p>${escapeHtml(selected.summary)}</p></div>` : ''}
-        ${mediaHtml ? `<div class="nac-media-grid">${mediaHtml}</div>` : ''}
-        <div class="panel-links">
-          ${permHref ? externalLinkHtml(permHref, 'View Full Observation ↗') : ''}
-        </div>
+        ${renderObsDetailHtml(selected, { submitBtnHtml, isDemo: false })}
       </div>
     `;
     return;
@@ -4150,24 +4208,7 @@ function renderObservationsPanel() {
       </div>
       ${
         list.length
-          ? `<div class="obs-list">
-              ${list
-                .map((o) => {
-                  const dt = o.observedAt ? formatMountainTime(o.observedAt) : '';
-                  const flags = [];
-                  if (o.instability?.avalanches) flags.push('<span class="obs-badge warn">Avalanches</span>');
-                  if (o.instability?.cracking) flags.push('<span class="obs-badge">Cracking</span>');
-                  if (o.instability?.collapsing) flags.push('<span class="obs-badge">Collapsing</span>');
-                  return `
-                    <button type="button" class="obs-item" data-action="pick-obs" data-obs-id="${escapeHtml(o.id)}">
-                      <span class="obs-item-title">${escapeHtml(o.locationName)}</span>
-                      <span class="obs-item-meta">${escapeHtml([dt, o.zoneName, o.observerType].filter(Boolean).join(' · '))}</span>
-                      ${flags.length ? `<div class="obs-badges">${flags.join('')}</div>` : ''}
-                    </button>
-                  `;
-                })
-                .join('')}
-            </div>`
+          ? renderObsListHtml(list)
           : '<p style="font-size:13px;color:var(--text-muted);">No field observations posted in the past 14 days.</p>'
       }
     </div>
@@ -4411,10 +4452,14 @@ dom.panelBody.addEventListener('click', (e) => {
       state.avDangerDay = el.dataset.day === 'tomorrow' ? 'tomorrow' : 'current';
       renderPanel();
       break;
-    case 'obs-embed-view':
-      state.obsEmbedView = el.dataset.view === 'avalanches' ? 'avalanches' : 'observations';
+    case 'toggle-obs-demo':
+      state.obsDemoEnabled = !state.obsDemoEnabled;
+      if (!state.obsDemoEnabled) {
+        state.selectedObsId = null;
+        state.obsDetail = null;
+      }
+      addOrRefreshObsLayers();
       renderPanel();
-      syncUrlNow();
       break;
     case 'pick-obs':
       selectObservation(el.dataset.obsId, { fly: true });

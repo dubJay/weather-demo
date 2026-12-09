@@ -155,6 +155,78 @@ function buildObservationsGeoJson(observations) {
   return { type: 'FeatureCollection', features };
 }
 
+/**
+ * Pure helper returning 3 clearly flagged synthetic demo observations
+ * (one per EWAIC forecast zone) for the interactive sample preview when
+ * live NAC API access is restricted on non-authorized origins.
+ */
+export function getDemoObservations() {
+  const observations = [
+    {
+      id: 'demo-snowy-range',
+      isDemo: true,
+      observedAt: '2026-02-18T15:30:00-07:00',
+      createdAt: '2026-02-18T15:30:00-07:00',
+      locationName: 'Medicine Bow Peak — South Bowl (Sample)',
+      observerType: 'Backcountry Skier',
+      organization: 'Sample Preview',
+      zoneName: 'Snowy Range',
+      lat: 41.3512,
+      lon: -106.3185,
+      instability: { avalanches: false, cracking: true, collapsing: true },
+      avalanchesCount: 0,
+      summary:
+        'Illustrative sample observation (not a live NAC report): Shooting cracks 15–20 ft on wind-loaded E/NE test slopes near 10,800 ft with one localized whumpf on a low-angle meadow transition.',
+      media: [],
+      permalink: null
+    },
+    {
+      id: 'demo-big-horns',
+      isDemo: true,
+      observedAt: '2026-02-17T13:15:00-07:00',
+      createdAt: '2026-02-17T13:15:00-07:00',
+      locationName: 'Powder River Pass — West Aspect (Sample)',
+      observerType: 'Snowmobiler',
+      organization: 'Sample Preview',
+      zoneName: 'Big Horns',
+      lat: 44.1565,
+      lon: -107.068,
+      instability: { avalanches: true, cracking: true, collapsing: false },
+      avalanchesCount: 1,
+      summary:
+        'Illustrative sample observation (not a live NAC report): Observed one recent D1.5 wind-slab release on a steep leeward rollover (~9,900 ft) following 25+ mph westerly ridge winds.',
+      media: [],
+      permalink: null
+    },
+    {
+      id: 'demo-sierra-madre',
+      isDemo: true,
+      observedAt: '2026-02-16T11:45:00-07:00',
+      createdAt: '2026-02-16T11:45:00-07:00',
+      locationName: 'Battle Pass — North Glades (Sample)',
+      observerType: 'Backcountry Skier',
+      organization: 'Sample Preview',
+      zoneName: 'Sierra Madre',
+      lat: 41.1585,
+      lon: -106.9255,
+      instability: { avalanches: false, cracking: false, collapsing: true },
+      avalanchesCount: 0,
+      summary:
+        'Illustrative sample observation (not a live NAC report): Settling and muffled collapsing in sheltered trees near 9,700 ft over basal facets; avoided steeper unsupported slopes.',
+      media: [],
+      permalink: null
+    }
+  ];
+
+  const byId = Object.fromEntries(observations.map((o) => [o.id, o]));
+  return {
+    mode: 'demo',
+    observations,
+    byId,
+    geojson: buildObservationsGeoJson(observations)
+  };
+}
+
 function buildEmbedFallback(reason, days, httpStatus = null) {
   return {
     mode: 'embed',
