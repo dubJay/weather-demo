@@ -4318,7 +4318,6 @@ function renderCountyCardHtml(c, { isSelected = false, isZoneMatch = false } = {
       <div class="county-phone-row">
         ${dispatchTel ? `<a class="county-phone-btn" href="${escapeHtml(dispatchTel)}">24/7 Dispatch: ${escapeHtml(c.dispatchPhone)}</a>` : ''}
         ${officeTel ? `<a class="btn-secondary" href="${escapeHtml(officeTel)}" style="padding:4px 9px;font-size:11.5px;text-decoration:none;">Office: ${escapeHtml(c.officePhone)}</a>` : ''}
-        <span class="radio-badge">Radio Ch ${escapeHtml(c.radioChannel || EMERGENCY_RADIO_CHANNEL)}</span>
       </div>
       ${
         c.sarName
