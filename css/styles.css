@@ -2413,8 +2413,26 @@ body.is-embed .weather-module {
 
 .snotel-svg {
   width: 100%;
-  height: 82px;
+  height: auto;
   display: block;
+}
+
+.snotel-axis-grid {
+  stroke: #d6dde2;
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.snotel-axis-base {
+  stroke: #b9c5ce;
+  stroke-width: 1;
+}
+
+.snotel-axis-label {
+  fill: var(--text-muted, #64748b);
+  font-size: 9px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .snotel-table-wrap {

@@ -15,6 +15,7 @@ const SRC_ID = 'ewaic-model-src';
 const LAYER_ID = 'ewaic-model-raster';
 const ARROW_SRC_ID = 'ewaic-model-arrows-src';
 const ARROW_LAYER_ID = 'ewaic-model-arrows';
+const ARROW_ICON_ID = 'ewaic-wind-arrow';
 const DOMAIN_SRC_ID = 'ewaic-model-domain-src';
 const DOMAIN_LAYER_ID = 'ewaic-model-domain-outline';
 const TZ = 'America/Denver';
@@ -23,8 +24,7 @@ const STALE_MS = 12 * 3600 * 1000;
 const FRAME_DWELL_MS = 650;
 const PRELOAD_AHEAD = 3;
 const OVERLAY_OPACITY = 0.68;
-const ARROW_SCALE = 4; // arrow canvas is 4x the data grid for crisp strokes
-const ARROW_STEP = 14; // grid cells between arrows
+const EMPTY_FC = { type: 'FeatureCollection', features: [] };
 const TRANSPARENT_PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=';
 
@@ -52,6 +52,18 @@ const compass = (deg) => COMPASS[Math.round(deg / 22.5) % 16];
 function mercY(lat) {
   const r = (Math.max(-85, Math.min(85, lat)) * Math.PI) / 180;
   return Math.log(Math.tan(Math.PI / 4 + r / 2));
+}
+
+function invMercY(my) {
+  return ((2 * Math.atan(Math.exp(my)) - Math.PI / 2) * 180) / Math.PI;
+}
+
+function arrowStepForZoom(z) {
+  if (z < 7.0) return 14;
+  if (z < 8.5) return 8;
+  if (z < 9.8) return 4;
+  if (z < 11.0) return 2;
+  return 1;
 }
 
 function fmtTz(iso, opts) {
@@ -312,8 +324,7 @@ export function createModelLoopsController({ map, uiRoot, dialogEl, onStatusChan
     handlers: {},
     ui: {},
     canvas: null,
-    ctx: null,
-    arrowCanvas: null
+    ctx: null
   };
 
   const emit = (status) => {
@@ -475,9 +486,6 @@ export function createModelLoopsController({ map, uiRoot, dialogEl, onStatusChan
       st.canvas.width = width;
       st.canvas.height = height;
       st.ctx = st.canvas.getContext('2d');
-      st.arrowCanvas = document.createElement('canvas');
-      st.arrowCanvas.width = width * ARROW_SCALE;
-      st.arrowCanvas.height = height * ARROW_SCALE;
     }
   }
 
@@ -516,55 +524,79 @@ export function createModelLoopsController({ map, uiRoot, dialogEl, onStatusChan
     return st.canvas.toDataURL('image/png');
   }
 
-  function renderArrowsUrl(grid) {
-    ensureCanvases();
-    const { width, height } = st.manifest.grid;
-    const c = st.arrowCanvas;
+  function ensureArrowSprite() {
+    if (map.hasImage?.(ARROW_ICON_ID)) return;
+    const c = document.createElement('canvas');
+    c.width = 48;
+    c.height = 48;
     const cx = c.getContext('2d');
-    cx.clearRect(0, 0, c.width, c.height);
-    if (!grid || !grid.g) return TRANSPARENT_PNG;
-    const S = ARROW_SCALE;
-    const len = ARROW_STEP * S * 0.55;
-    const half = ARROW_STEP / 2;
     cx.lineCap = 'round';
     cx.lineJoin = 'round';
-    for (let y = Math.floor(half); y < height; y += ARROW_STEP) {
-      for (let x = Math.floor(half); x < width; x += ARROW_STEP) {
-        const i = y * width + x;
+    const draw = (color, w) => {
+      cx.strokeStyle = color;
+      cx.lineWidth = w;
+      cx.beginPath();
+      // North-pointing (0 deg) shaft & chevron head
+      cx.moveTo(24, 38);
+      cx.lineTo(24, 10);
+      cx.moveTo(15, 20);
+      cx.lineTo(24, 10);
+      cx.lineTo(33, 20);
+      cx.stroke();
+    };
+    draw('rgba(255,255,255,0.78)', 7.5);
+    draw('rgba(34,19,11,0.88)', 3.2);
+    map.addImage(ARROW_ICON_ID, cx.getImageData(0, 0, 48, 48), { pixelRatio: 2 });
+  }
+
+  function buildArrowsGeoJson(grid) {
+    if (!grid || !grid.g || !st.manifest) return EMPTY_FC;
+    const [w, s, e, n] = st.manifest.bbox;
+    const { width, height } = st.manifest.grid;
+    const myN = mercY(n);
+    const myS = mercY(s);
+    const mySpan = myN - myS;
+    const step = arrowStepForZoom(map.getZoom());
+    const half = Math.floor(step / 2);
+
+    let xMin = 0;
+    let xMax = width - 1;
+    let yMin = 0;
+    let yMax = height - 1;
+    const bounds = map.getBounds?.();
+    if (bounds) {
+      xMin = Math.max(0, Math.floor(((bounds.getWest() - w) / (e - w)) * width) - step);
+      xMax = Math.min(width - 1, Math.ceil(((bounds.getEast() - w) / (e - w)) * width) + step);
+      yMin = Math.max(0, Math.floor(((myN - mercY(bounds.getNorth())) / mySpan) * height) - step);
+      yMax = Math.min(height - 1, Math.ceil(((myN - mercY(bounds.getSouth())) / mySpan) * height) + step);
+    }
+
+    // Snap viewport start indices onto the stride lattice so arrows stay anchored while panning
+    const startX = xMin <= half ? half : half + Math.ceil((xMin - half) / step) * step;
+    const startY = yMin <= half ? half : half + Math.ceil((yMin - half) / step) * step;
+    const unit = unitOf('wind_10m');
+    const features = [];
+
+    for (let y = startY; y <= yMax; y += step) {
+      const lat = invMercY(myN - ((y + 0.5) / height) * mySpan);
+      const rowOff = y * width;
+      for (let x = startX; x <= xMax; x += step) {
+        const i = rowOff + x;
         if (grid.b[i] === 0) continue;
         const { u, v } = uvDecode(grid, i);
-        const sp = Math.hypot(u, v);
+        const sp = toMph(unit, Math.hypot(u, v));
         if (sp < 1) continue;
-        const dx = u / sp; // blowing toward (east positive)
-        const dy = -v / sp; // canvas y grows downward
-        const cxp = (x + 0.5) * S;
-        const cyp = (y + 0.5) * S;
-        const L = len * (0.6 + Math.min(1, sp / 40) * 0.4);
-        const x0 = cxp - dx * L * 0.5;
-        const y0 = cyp - dy * L * 0.5;
-        const x1 = cxp + dx * L * 0.5;
-        const y1 = cyp + dy * L * 0.5;
-        const hx = 0.32 * L;
-        const ang = Math.atan2(dy, dx);
-        const head = (a) => [x1 - Math.cos(ang + a) * hx, y1 - Math.sin(ang + a) * hx];
-        const h1 = head(0.5);
-        const h2 = head(-0.5);
-        const stroke = (color, w) => {
-          cx.strokeStyle = color;
-          cx.lineWidth = w;
-          cx.beginPath();
-          cx.moveTo(x0, y0);
-          cx.lineTo(x1, y1);
-          cx.moveTo(h1[0], h1[1]);
-          cx.lineTo(x1, y1);
-          cx.lineTo(h2[0], h2[1]);
-          cx.stroke();
-        };
-        stroke('rgba(255,255,255,0.65)', 4.2);
-        stroke('rgba(34,19,11,0.85)', 1.9);
+        const lon = w + ((x + 0.5) / width) * (e - w);
+        const bearing = ((Math.atan2(u, v) * 180) / Math.PI + 360) % 360;
+        const size = 0.55 + Math.min(1, sp / 50) * 0.45;
+        features.push({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [lon, lat] },
+          properties: { bearing, size }
+        });
       }
     }
-    return c.toDataURL('image/png');
+    return { type: 'FeatureCollection', features };
   }
 
   /* ---------- map layers ---------- */
@@ -582,6 +614,7 @@ export function createModelLoopsController({ map, uiRoot, dialogEl, onStatusChan
 
   function addMapLayers(url) {
     const m = meta();
+    ensureArrowSprite();
     if (!map.getSource(SRC_ID)) map.addSource(SRC_ID, { type: 'image', url, coordinates: imageCoords() });
     if (!map.getLayer(LAYER_ID)) {
       map.addLayer(
@@ -598,15 +631,22 @@ export function createModelLoopsController({ map, uiRoot, dialogEl, onStatusChan
         beforeId()
       );
     }
-    if (!map.getSource(ARROW_SRC_ID)) map.addSource(ARROW_SRC_ID, { type: 'image', url: TRANSPARENT_PNG, coordinates: imageCoords() });
+    if (!map.getSource(ARROW_SRC_ID)) map.addSource(ARROW_SRC_ID, { type: 'geojson', data: EMPTY_FC });
     if (!map.getLayer(ARROW_LAYER_ID)) {
       map.addLayer(
         {
           id: ARROW_LAYER_ID,
-          type: 'raster',
+          type: 'symbol',
           source: ARROW_SRC_ID,
-          layout: { visibility: 'none' },
-          paint: { 'raster-opacity': 0.9, 'raster-fade-duration': 0, 'raster-resampling': 'linear' }
+          layout: {
+            visibility: 'none',
+            'icon-image': ARROW_ICON_ID,
+            'icon-rotate': ['get', 'bearing'],
+            'icon-rotation-alignment': 'map',
+            'icon-size': ['get', 'size'],
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true
+          }
         },
         beforeId()
       );
@@ -640,16 +680,23 @@ export function createModelLoopsController({ map, uiRoot, dialogEl, onStatusChan
     }
   }
 
-  function pushImages(mainUrl, arrowUrl, showArrows = false) {
+  function updateWindArrows(grid) {
+    const showArrows = Boolean(grid && st.layerId === 'wind_10m');
+    const asrc = map.getSource(ARROW_SRC_ID);
+    if (asrc && typeof asrc.setData === 'function') {
+      asrc.setData(showArrows ? buildArrowsGeoJson(grid) : EMPTY_FC);
+    }
+    if (map.getLayer(ARROW_LAYER_ID)) {
+      map.setLayoutProperty(ARROW_LAYER_ID, 'visibility', showArrows ? 'visible' : 'none');
+    }
+  }
+
+  function pushImages(mainUrl, grid) {
     const coords = imageCoords();
     const src = map.getSource(SRC_ID);
     if (src && typeof src.updateImage === 'function') src.updateImage({ url: mainUrl, coordinates: coords });
     else addMapLayers(mainUrl);
-    const asrc = map.getSource(ARROW_SRC_ID);
-    if (asrc && typeof asrc.updateImage === 'function') asrc.updateImage({ url: arrowUrl, coordinates: coords });
-    if (map.getLayer(ARROW_LAYER_ID)) {
-      map.setLayoutProperty(ARROW_LAYER_ID, 'visibility', showArrows ? 'visible' : 'none');
-    }
+    updateWindArrows(grid);
   }
 
   /* ---------- UI ---------- */
@@ -869,15 +916,14 @@ export function createModelLoopsController({ map, uiRoot, dialogEl, onStatusChan
     st.activeLayerId = layerId;
     st.activeGrid = grid || null;
     if (!grid) {
-      pushImages(TRANSPARENT_PNG, TRANSPARENT_PNG, false);
+      pushImages(TRANSPARENT_PNG, null);
       setNote(
         def().accumulation && fr.fh === 0
           ? 'Run start (0h accumulation)'
           : isMissing(layerId, fr.fh) ? 'No data for this frame' : 'Frame unavailable. Try again shortly.'
       );
     } else {
-      const showArrows = layerId === 'wind_10m';
-      pushImages(renderDataUrl(grid), showArrows ? renderArrowsUrl(grid) : TRANSPARENT_PNG, showArrows);
+      pushImages(renderDataUrl(grid), grid);
       setNote(layerId === 'snow_12h' && fr.fh >= 1 && fr.fh < 12 ? `0–${fr.fh}h rolling` : '');
     }
     st.hoverText = st.cursorLngLat ? textAt(st.cursorLngLat) : '';
@@ -950,6 +996,7 @@ export function createModelLoopsController({ map, uiRoot, dialogEl, onStatusChan
 
   function teardownHandlers() {
     if (st.handlers.mousemove) map.off('mousemove', st.handlers.mousemove);
+    if (st.handlers.moveend) map.off('moveend', st.handlers.moveend);
     if (st.handlers.style) map.off('style.load', st.handlers.style);
     if (st.handlers.mouseout) (st.handlers.mouseoutTarget || map.getContainer?.() || map.getCanvas?.())?.removeEventListener('mouseleave', st.handlers.mouseout);
     if (st.handlers.vis) document.removeEventListener('visibilitychange', st.handlers.vis);
@@ -1000,6 +1047,11 @@ export function createModelLoopsController({ map, uiRoot, dialogEl, onStatusChan
         st.hoverText = '';
         renderReadout();
       };
+      st.handlers.moveend = () => {
+        if (st.attached && st.layerId === 'wind_10m' && st.activeGrid) {
+          updateWindArrows(st.activeGrid);
+        }
+      };
       st.handlers.style = () => {
         if (!st.attached) return;
         removeMapLayers(); // style reloads drop custom layers; rebuild them
@@ -1010,6 +1062,7 @@ export function createModelLoopsController({ map, uiRoot, dialogEl, onStatusChan
         if (document.hidden) pause();
       };
       map.on('mousemove', st.handlers.mousemove);
+      map.on('moveend', st.handlers.moveend);
       st.handlers.mouseoutTarget = map.getContainer?.() || map.getCanvas?.();
       st.handlers.mouseoutTarget?.addEventListener('mouseleave', st.handlers.mouseout);
       map.on('style.load', st.handlers.style);

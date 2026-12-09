@@ -2457,21 +2457,48 @@ function formatSnotelDeltaHtml(deltaIn) {
   return `<span class="snotel-delta ${cls}">24h: ${sign}${deltaIn.toFixed(1)}"</span>`;
 }
 
+function formatShortMd(isoDate) {
+  const m = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return String(isoDate || '').slice(5);
+  return `${Number(m[2])}/${Number(m[3])}`;
+}
+
 function renderSnotelSparklineHtml(daily) {
-  if (!Array.isArray(daily) || daily.length < 2) return '';
-  const depths = daily.map((d) => (Number.isFinite(d.snowDepthIn) ? d.snowDepthIn : null));
-  const swes = daily.map((d) => (Number.isFinite(d.sweIn) ? d.sweIn : null));
+  if (!Array.isArray(daily) || daily.length === 0) return '';
+  const depths = daily.map((d) => (Number.isFinite(d?.snowDepthIn) ? Number(d.snowDepthIn) : null));
+  const swes = daily.map((d) => (Number.isFinite(d?.sweIn) ? Number(d.sweIn) : null));
   const allVals = [...depths, ...swes].filter((v) => v !== null);
   if (!allVals.length) return '';
 
-  const lo = Math.min(0, ...allVals);
-  const hi = Math.max(1, ...allVals);
-  const W = 300;
-  const H = 82;
-  const padY = 8;
+  const rawMax = Math.max(1, ...allVals);
+  let step;
+  if (rawMax <= 15) step = 5;
+  else if (rawMax <= 30) step = 10;
+  else if (rawMax <= 60) step = 20;
+  else if (rawMax <= 90) step = 30;
+  else if (rawMax <= 120) step = 40;
+  else step = Math.ceil(rawMax / 3 / 10) * 10;
+  const hi = Math.max(10, Math.ceil(rawMax / step) * step);
+
+  const yTicks = [];
+  for (let v = 0; v <= hi; v += step) yTicks.push(v);
+
+  const W = 320;
+  const H = 126;
+  const padLeft = 36;
+  const padRight = 12;
+  const padTop = 10;
+  const padBottom = 22;
+  const plotW = W - padLeft - padRight;
+  const plotH = H - padTop - padBottom;
+  const baseY = padTop + plotH;
   const n = daily.length;
-  const px = (i) => (n > 1 ? (i / (n - 1)) * (W - 12) + 6 : W / 2);
-  const py = (v) => padY + (1 - (v - lo) / (hi - lo)) * (H - padY * 2);
+
+  const px = (i) => (n > 1 ? padLeft + (i / (n - 1)) * plotW : padLeft + plotW / 2);
+  const py = (v) => {
+    const clamped = Math.max(0, Math.min(hi, v));
+    return padTop + (1 - clamped / hi) * plotH;
+  };
 
   const buildPath = (arr) => {
     let d = '';
@@ -2484,26 +2511,72 @@ function renderSnotelSparklineHtml(daily) {
       d += `${pen ? 'L' : 'M'}${px(i).toFixed(1)} ${py(v).toFixed(1)} `;
       pen = true;
     });
-    return d;
+    return d.trim();
   };
+
+  const buildDots = (arr, fill, r) =>
+    arr
+      .map((v, i) =>
+        v === null
+          ? ''
+          : `<circle cx="${px(i).toFixed(1)}" cy="${py(v).toFixed(1)}" r="${r}" fill="${fill}" stroke="#ffffff" stroke-width="1"/>`
+      )
+      .join('');
+
+  const gridAndYAxis = yTicks
+    .map((v) => {
+      const y = py(v).toFixed(1);
+      const isZero = v === 0;
+      const line = isZero
+        ? `<line x1="${padLeft}" y1="${y}" x2="${W - padRight}" y2="${y}" class="snotel-axis-base"/>`
+        : `<line x1="${padLeft}" y1="${y}" x2="${W - padRight}" y2="${y}" class="snotel-axis-grid"/>`;
+      const label = `<text x="${padLeft - 6}" y="${(Number(y) + 3).toFixed(1)}" text-anchor="end" class="snotel-axis-label">${v}&quot;</text>`;
+      return `${line}${label}`;
+    })
+    .join('');
+
+  const xLabelIndices = [];
+  if (n <= 7) {
+    for (let i = 0; i < n; i++) xLabelIndices.push(i);
+  } else {
+    const stride = Math.ceil((n - 1) / 4);
+    for (let i = 0; i < n; i += stride) xLabelIndices.push(i);
+    if (xLabelIndices[xLabelIndices.length - 1] !== n - 1) xLabelIndices.push(n - 1);
+  }
+
+  const xAxisLabels = xLabelIndices
+    .map((i) => {
+      const x = px(i).toFixed(1);
+      const anchor = n > 1 && i === n - 1 ? 'end' : 'middle';
+      const lbl = escapeHtml(formatShortMd(daily[i]?.date));
+      return `<text x="${x}" y="${(baseY + 14).toFixed(1)}" text-anchor="${anchor}" class="snotel-axis-label">${lbl}</text>`;
+    })
+    .join('');
 
   const depthPath = buildPath(depths);
   const swePath = buildPath(swes);
-  const firstDay = daily[0]?.date?.slice(5) || '';
-  const lastDay = daily[daily.length - 1]?.date?.slice(5) || '';
+  const depthDots = buildDots(depths, '#0E7490', '2.6');
+  const sweDots = buildDots(swes, '#F26511', '2.3');
+  const firstDay = formatShortMd(daily[0]?.date);
+  const lastDay = formatShortMd(daily[daily.length - 1]?.date);
+  const rangeText = n > 1 ? `${firstDay} – ${lastDay}` : firstDay;
 
   return `
     <div class="snotel-chart-card">
       <div class="snotel-chart-head">
-        <span>7-Day Snowpack Trend (${escapeHtml(firstDay)} – ${escapeHtml(lastDay)})</span>
+        <span>7-Day Snowpack Trend (${escapeHtml(rangeText)})</span>
         <span class="snotel-chart-legend">
-          <span><i style="background:#0E7490"></i>Depth</span>
-          <span><i style="background:#F26511"></i>SWE</span>
+          <span><i style="background:#0E7490"></i>Depth (in)</span>
+          <span><i style="background:#F26511"></i>SWE (in)</span>
         </span>
       </div>
-      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="snotel-svg" role="img" aria-label="7-day Snow Depth and SWE trend">
-        ${depthPath ? `<path d="${depthPath}" fill="none" stroke="#0E7490" stroke-width="2.2" vector-effect="non-scaling-stroke"/>` : ''}
-        ${swePath ? `<path d="${swePath}" fill="none" stroke="#F26511" stroke-width="2.0" stroke-dasharray="4 2" vector-effect="non-scaling-stroke"/>` : ''}
+      <svg viewBox="0 0 ${W} ${H}" class="snotel-svg" role="img" aria-label="7-day Snow Depth and SWE trend in inches">
+        ${gridAndYAxis}
+        ${xAxisLabels}
+        ${depthPath ? `<path d="${depthPath}" fill="none" stroke="#0E7490" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
+        ${swePath ? `<path d="${swePath}" fill="none" stroke="#F26511" stroke-width="2.0" stroke-dasharray="4 2" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
+        ${depthDots}
+        ${sweDots}
       </svg>
     </div>
   `;
