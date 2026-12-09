@@ -74,12 +74,12 @@ export function buildEwaicMapStyle() {
     countyBorder: '#A39487',
     roadTrack: '#8C7665',
     roadMinor: '#D2C8BE',
-    roadSecondary: '#B3A293',
-    roadPrimary: '#4A3426',
-    roadPrimaryCasing: BRAND_COLORS.white,
-    roadMotorway: BRAND_COLORS.espresso,
-    roadMotorwayCasing: BRAND_COLORS.orange,
-    roadLabel: BRAND_COLORS.espresso,
+    roadSecondary: '#C5B9AE',
+    roadPrimary: '#B5A79B',
+    roadPrimaryCasing: 'rgba(255, 255, 255, 0.72)',
+    roadMotorway: '#9E8F82',
+    roadMotorwayCasing: '#EAE3DA',
+    roadLabel: '#6E5E52',
     roadLabelHalo: '#FAF7F2',
     waterLabel: '#4A677C',
     waterLabelHalo: BRAND_COLORS.snow,
@@ -309,7 +309,8 @@ export function buildEwaicMapStyle() {
         filter: ['==', ['get', 'class'], 'secondary'],
         paint: {
           'line-color': palette.roadSecondary,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.0, 14, 3.0]
+          'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.9, 14, 2.6],
+          'line-opacity': 0.78
         }
       },
       {
@@ -321,8 +322,8 @@ export function buildEwaicMapStyle() {
         filter: ['in', ['get', 'class'], ['literal', ['primary', 'trunk']]],
         paint: {
           'line-color': palette.roadPrimaryCasing,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.8, 13, 5.2],
-          'line-opacity': 0.75
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.5, 13, 4.4],
+          'line-opacity': 0.65
         }
       },
       {
@@ -334,7 +335,8 @@ export function buildEwaicMapStyle() {
         filter: ['in', ['get', 'class'], ['literal', ['primary', 'trunk']]],
         paint: {
           'line-color': palette.roadPrimary,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.1, 13, 3.4]
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.9, 13, 2.8],
+          'line-opacity': 0.78
         }
       },
       {
@@ -346,8 +348,8 @@ export function buildEwaicMapStyle() {
         filter: ['==', ['get', 'class'], 'motorway'],
         paint: {
           'line-color': palette.roadMotorwayCasing,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 5, 2.2, 13, 6.4],
-          'line-opacity': 0.7
+          'line-width': ['interpolate', ['linear'], ['zoom'], 5, 1.8, 13, 5.0],
+          'line-opacity': 0.68
         }
       },
       {
@@ -359,7 +361,8 @@ export function buildEwaicMapStyle() {
         filter: ['==', ['get', 'class'], 'motorway'],
         paint: {
           'line-color': palette.roadMotorway,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 5, 1.2, 13, 3.8]
+          'line-width': ['interpolate', ['linear'], ['zoom'], 5, 1.0, 13, 3.2],
+          'line-opacity': 0.8
         }
       },
 
