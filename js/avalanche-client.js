@@ -11,6 +11,7 @@ import {
   AVALANCHE_DANGER_SCALE,
   AVALANCHE_FALLBACK_GEOJSON_URL,
   AVALANCHE_MAP_LAYER_URL,
+  AVALANCHE_PRODUCT_DETAIL_URL,
   AVALANCHE_PRODUCTS_URL,
   AVALANCHE_ZONES,
   EWAIC_ZONE_BY_NAC_ID
@@ -18,9 +19,12 @@ import {
 
 const FETCH_TIMEOUT_MS = 8000;
 const CACHE_TTL_MS = 10 * 60 * 1000;
+const PRODUCTS_WINDOW_DAYS = 90;
 
 let _cache = null;
 let _inFlightPromise = null;
+const _productDetailCache = new Map();
+const _productDetailInFlight = new Map();
 
 /**
  * Fetch JSON with an AbortController timeout.
@@ -60,6 +64,35 @@ const HTML_ENTITIES = {
   deg: '\u00B0'
 };
 
+function decodeHtmlEntities(str) {
+  return str.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, code) => {
+    const lower = code.toLowerCase();
+    if (lower.startsWith('#x')) {
+      const cp = parseInt(lower.slice(2), 16);
+      return Number.isInteger(cp) && cp >= 0 && cp <= 0x10FFFF
+        ? String.fromCodePoint(cp)
+        : ' ';
+    }
+    if (lower.startsWith('#')) {
+      const cp = parseInt(lower.slice(1), 10);
+      return Number.isInteger(cp) && cp >= 0 && cp <= 0x10FFFF
+        ? String.fromCodePoint(cp)
+        : ' ';
+    }
+    return Object.prototype.hasOwnProperty.call(HTML_ENTITIES, lower)
+      ? HTML_ENTITIES[lower]
+      : match;
+  });
+}
+
+function toHttpsUrl(url) {
+  if (typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('http://')) return `https://${trimmed.slice(7)}`;
+  return trimmed;
+}
+
 /**
  * Safely convert HTML snippets (e.g., Avalanche.org bottom_line) into clean
  * plain text. Strips all tags, decodes common/numeric HTML entities, and
@@ -76,25 +109,32 @@ function htmlToPlainText(raw) {
     .replace(/<\/\s*(p|div|li|h[1-6]|tr|blockquote)\s*>/gi, ' ')
     .replace(/<[^>]*>/g, ' ');
 
-  // Decode named and numeric HTML entities.
-  str = str.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, code) => {
-    const lower = code.toLowerCase();
-    if (lower.startsWith('#x')) {
-      const cp = parseInt(lower.slice(2), 16);
-      return Number.isFinite(cp) ? String.fromCodePoint(cp) : ' ';
-    }
-    if (lower.startsWith('#')) {
-      const cp = parseInt(lower.slice(1), 10);
-      return Number.isFinite(cp) ? String.fromCodePoint(cp) : ' ';
-    }
-    return Object.prototype.hasOwnProperty.call(HTML_ENTITIES, lower)
-      ? HTML_ENTITIES[lower]
-      : match;
-  });
-
-  // Final safety pass in case decoded entities formed angle-bracket fragments.
+  str = decodeHtmlEntities(str);
   str = str.replace(/\s+/g, ' ').trim();
   return str || null;
+}
+
+/**
+ * Safely convert rich HTML discussions into an array of clean plain-text
+ * paragraphs (zero raw HTML, safe codepoint bounds <= 0x10FFFF).
+ */
+export function paragraphsFromHtml(raw) {
+  if (raw == null) return [];
+  const str = String(raw);
+  if (!str.trim()) return [];
+
+  const marked = str
+    .replace(/\r\n?/g, '\n')
+    .replace(/<\s*br\s*\/?>\s*<\s*br\s*\/?>/gi, '\n\n')
+    .replace(/<\/\s*(p|div|li|h[1-6]|tr|blockquote)\s*>/gi, '\n\n')
+    .replace(/<\s*br\s*\/?>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ');
+
+  const decoded = decodeHtmlEntities(marked);
+  return decoded
+    .split(/\n{2,}/)
+    .map((p) => p.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
 }
 
 /**
@@ -226,6 +266,7 @@ function normalizeAvalancheData(rawGeojson, products, isFallback) {
       centerLink: (typeof props.center_link === 'string' && props.center_link) || 'https://ewyoavalanche.org',
       startDate: props.start_date || (prod && prod.start_date) || null,
       endDate: props.end_date || (prod && prod.end_date) || null,
+      productId: prod && prod.id != null && Number.isFinite(Number(prod.id)) ? Number(prod.id) : null,
       publishedTime: (prod && prod.published_time) || null,
       productType: (prod && prod.product_type) || null,
       bottomLine: prod ? htmlToPlainText(prod.bottom_line) : null,
@@ -281,7 +322,16 @@ export async function fetchAvalancheZones({ force = false } = {}) {
         return { data: fallbackData, isFallback: true };
       });
 
-    const productsPromise = fetchJsonWithTimeout(AVALANCHE_PRODUCTS_URL).catch(() => []);
+    const since = new Date(Date.now() - PRODUCTS_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+    const sinceIso = `${since.getUTCFullYear()}-${String(since.getUTCMonth() + 1).padStart(2, '0')}-${String(since.getUTCDate()).padStart(2, '0')}`;
+    const windowedUrl = `${AVALANCHE_PRODUCTS_URL}&date_start=${encodeURIComponent(sinceIso)}`;
+
+    const productsPromise = fetchJsonWithTimeout(windowedUrl)
+      .then((list) => {
+        if (Array.isArray(list) && list.length > 0) return list;
+        return fetchJsonWithTimeout(AVALANCHE_PRODUCTS_URL).catch(() => []);
+      })
+      .catch(() => fetchJsonWithTimeout(AVALANCHE_PRODUCTS_URL).catch(() => []));
 
     const [mapLayerResult, products] = await Promise.all([mapLayerPromise, productsPromise]);
     const normalized = normalizeAvalancheData(
@@ -299,6 +349,180 @@ export async function fetchAvalancheZones({ force = false } = {}) {
   } finally {
     if (_inFlightPromise === run) {
       _inFlightPromise = null;
+    }
+  }
+}
+
+function normalizeDangerBand(val) {
+  if (val == null || val === '') return null;
+  const n = Number(val);
+  if (Number.isInteger(n) && ((n >= 1 && n <= 5) || n === -1)) return n;
+  return null;
+}
+
+function normalizeDangerDay(entry) {
+  if (!entry || typeof entry !== 'object') return null;
+  const upper = normalizeDangerBand(entry.upper);
+  const middle = normalizeDangerBand(entry.middle);
+  const lower = normalizeDangerBand(entry.lower);
+  if (upper == null && middle == null && lower == null) return null;
+  return {
+    upper,
+    middle,
+    lower,
+    validDay: typeof entry.valid_day === 'string' ? entry.valid_day.toLowerCase() : null
+  };
+}
+
+function normalizeMediaItem(item) {
+  if (!item || typeof item !== 'object') return null;
+  const rawUrl = item.url;
+  let url = null;
+  if (rawUrl && typeof rawUrl === 'object') {
+    const obj = {
+      large: toHttpsUrl(rawUrl.large),
+      medium: toHttpsUrl(rawUrl.medium),
+      original: toHttpsUrl(rawUrl.original),
+      thumbnail: toHttpsUrl(rawUrl.thumbnail)
+    };
+    if (obj.large || obj.medium || obj.original || obj.thumbnail) url = obj;
+  } else if (typeof rawUrl === 'string') {
+    const u = toHttpsUrl(rawUrl);
+    if (u) url = { large: u, medium: u, original: u, thumbnail: u };
+  }
+  if (!url) return null;
+  return {
+    id: item.id ?? null,
+    type: typeof item.type === 'string' && item.type.trim() ? item.type.trim() : 'image',
+    caption: htmlToPlainText(item.caption),
+    url
+  };
+}
+
+/**
+ * Normalize a raw NAC `/v2/public/product/<id>` payload (summary or full rated
+ * forecast) into a clean, safe UI model with plain-text paragraphs, HTTPS asset
+ * URLs, danger ratings by elevation band, and sorted avalanche problems.
+ */
+export function normalizeAvalancheProduct(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+
+  const dangerArr = Array.isArray(raw.danger) ? raw.danger : [];
+  let current = null;
+  let tomorrow = null;
+  for (const d of dangerArr) {
+    if (!d || typeof d !== 'object') continue;
+    const vd = String(d.valid_day || '').toLowerCase();
+    if (vd === 'current' && !current) current = normalizeDangerDay(d);
+    else if (vd === 'tomorrow' && !tomorrow) tomorrow = normalizeDangerDay(d);
+  }
+  if (!current && dangerArr.length > 0) {
+    const first = normalizeDangerDay(dangerArr[0]);
+    if (first && first.validDay !== 'tomorrow') current = first;
+  }
+
+  const rawProblems = Array.isArray(raw.forecast_avalanche_problems)
+    ? raw.forecast_avalanche_problems
+    : [];
+  const problems = rawProblems
+    .filter((p) => p && typeof p === 'object')
+    .map((p, idx) => {
+      const rank = Number.isFinite(Number(p.rank)) ? Number(p.rank) : idx + 1;
+      const sizeArr = Array.isArray(p.size) ? p.size : [];
+      const sizeMin = sizeArr[0] != null && String(sizeArr[0]).trim() !== '' ? String(sizeArr[0]).trim() : null;
+      const sizeMax = sizeArr[1] != null && String(sizeArr[1]).trim() !== '' ? String(sizeArr[1]).trim() : sizeMin;
+      const locations = Array.isArray(p.location)
+        ? p.location
+            .map((loc) => String(loc || '').trim().toLowerCase())
+            .filter(Boolean)
+        : [];
+      return {
+        id: p.id != null ? Number(p.id) : null,
+        rank,
+        avalancheProblemId: p.avalanche_problem_id != null ? Number(p.avalanche_problem_id) : null,
+        name: typeof p.name === 'string' && p.name.trim() ? p.name.trim() : 'Avalanche Problem',
+        likelihood: typeof p.likelihood === 'string' && p.likelihood.trim() ? p.likelihood.trim().toLowerCase() : null,
+        sizeMin,
+        sizeMax,
+        locations,
+        discussionParagraphs: paragraphsFromHtml(p.discussion),
+        problemDescription: htmlToPlainText(p.problem_description),
+        iconUrl: toHttpsUrl(p.icon),
+        media: normalizeMediaItem(p.media)
+      };
+    })
+    .sort((a, b) => a.rank - b.rank);
+
+  const media = (Array.isArray(raw.media) ? raw.media : [])
+    .map(normalizeMediaItem)
+    .filter(Boolean);
+
+  const zones = (Array.isArray(raw.forecast_zone) ? raw.forecast_zone : [])
+    .filter((z) => z && typeof z === 'object')
+    .map((z) => ({
+      id: z.id != null ? Number(z.id) : null,
+      name: z.name || '',
+      url: toHttpsUrl(z.url),
+      state: z.state || null,
+      zoneId: z.zone_id || null
+    }));
+
+  return {
+    id: raw.id != null && Number.isFinite(Number(raw.id)) ? Number(raw.id) : null,
+    productType: raw.product_type ? String(raw.product_type).toLowerCase() : null,
+    status: raw.status ? String(raw.status).toLowerCase() : null,
+    author: typeof raw.author === 'string' && raw.author.trim() ? raw.author.trim() : null,
+    publishedTime: raw.published_time || null,
+    expiresTime: raw.expires_time || null,
+    danger: { current, tomorrow },
+    problems,
+    bottomLineParagraphs: paragraphsFromHtml(raw.bottom_line),
+    hazardDiscussionParagraphs: paragraphsFromHtml(raw.hazard_discussion),
+    weatherDiscussionParagraphs: paragraphsFromHtml(raw.weather_discussion),
+    weatherProductId: raw.weather_data && raw.weather_data.weather_product_id != null
+      ? Number(raw.weather_data.weather_product_id)
+      : null,
+    media,
+    zones
+  };
+}
+
+/**
+ * Fetch and normalize a full NAC forecast/summary product detail from
+ * `https://api.avalanche.org/v2/public/product/<id>` with 10-minute caching
+ * and concurrent request deduplication.
+ */
+export async function fetchAvalancheProductDetail(productId, { force = false } = {}) {
+  const id = Number(productId);
+  if (!Number.isFinite(id) || id <= 0) {
+    throw new Error('Valid numeric Avalanche.org productId is required');
+  }
+  const key = String(id);
+  const now = Date.now();
+  const cached = _productDetailCache.get(key);
+  if (!force && cached && now - cached.fetchedAt < CACHE_TTL_MS) {
+    return cached.product;
+  }
+  if (!force && _productDetailInFlight.has(key)) {
+    return _productDetailInFlight.get(key);
+  }
+
+  const run = (async () => {
+    const raw = await fetchJsonWithTimeout(`${AVALANCHE_PRODUCT_DETAIL_URL}/${encodeURIComponent(key)}`);
+    const product = normalizeAvalancheProduct(raw);
+    if (!product) {
+      throw new Error(`Invalid Avalanche.org product detail for id=${key}`);
+    }
+    _productDetailCache.set(key, { product, fetchedAt: Date.now() });
+    return product;
+  })();
+
+  _productDetailInFlight.set(key, run);
+  try {
+    return await run;
+  } finally {
+    if (_productDetailInFlight.get(key) === run) {
+      _productDetailInFlight.delete(key);
     }
   }
 }

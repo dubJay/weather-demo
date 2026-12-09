@@ -175,7 +175,16 @@ export const MODEL_SAMPLE_BASE_URL = './model-data-sample';
 export const AVALANCHE_CENTER_ID = 'EWYAIX';
 export const AVALANCHE_MAP_LAYER_URL = `https://api.avalanche.org/v2/public/products/map-layer/${AVALANCHE_CENTER_ID}`;
 export const AVALANCHE_PRODUCTS_URL = `https://api.avalanche.org/v2/public/products?avalanche_center_id=${AVALANCHE_CENTER_ID}`;
+export const AVALANCHE_PRODUCT_DETAIL_URL = 'https://api.avalanche.org/v2/public/product';
 export const AVALANCHE_FALLBACK_GEOJSON_URL = './data/ewaic-zones.geojson';
+
+// Avalanche.org (NAC) Observations API & EWAIC Portal Links
+export const OBSERVATIONS_API_URL = 'https://api.avalanche.org/obs/v1/public/observation/list/';
+export const OBSERVATIONS_DETAIL_API_URL = 'https://api.avalanche.org/obs/v1/public/observation';
+export const OBSERVATIONS_EMBED_URL = 'https://ewyoavalanche.org/observations#/view/observations?center=%22EWYAIX%22';
+export const OBSERVATIONS_AVALANCHES_URL = 'https://ewyoavalanche.org/observations#/view/avalanches?center=%22EWYAIX%22';
+export const OBSERVATIONS_SUBMIT_URL = 'https://ewyoavalanche.org/observations/submit#/form';
+export const OBSERVATIONS_PERMALINK_BASE = 'https://ewyoavalanche.org/observations#/observation';
 
 export const AVALANCHE_DANGER_SCALE = {
   1: { level: 1, key: 'low', label: 'Low', color: '#50B848', textColor: '#FFFFFF' },

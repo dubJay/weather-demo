@@ -67,14 +67,22 @@
         </div>
       </div>
 
-      <!-- Second Strip: Grouped Feature Pills (CONDITIONS | WEATHER) -->
+      <!-- Second Strip: Grouped Feature Pills (AVALANCHE | CONDITIONS | WEATHER) -->
       <div class="feature-strip" role="region" aria-label="Map and forecast layers">
-        <div class="feature-group" role="group" aria-label="Conditions">
-          <span class="feature-group-label">Conditions</span>
+        <div class="feature-group" role="group" aria-label="Avalanche">
+          <span class="feature-group-label">Avalanche</span>
           <button type="button" class="feature-pill" id="toggleAvalanche" aria-pressed="false">
             <span class="fp-dot" aria-hidden="true"></span>
-            <span>Avalanche</span>
+            <span>Forecast</span>
           </button>
+          <button type="button" class="feature-pill" id="toggleObservations" aria-pressed="false">
+            <span class="fp-dot" aria-hidden="true"></span>
+            <span>Observations</span>
+          </button>
+        </div>
+        <span class="feature-group-divider" aria-hidden="true"></span>
+        <div class="feature-group" role="group" aria-label="Conditions">
+          <span class="feature-group-label">Conditions</span>
           <button type="button" class="feature-pill" id="toggleSnotel" aria-pressed="false">
             <span class="fp-dot" aria-hidden="true"></span>
             <span>SNOTEL</span>
@@ -203,6 +211,9 @@
             </button>
             <button type="button" class="panel-tab" id="tabWebcam" role="tab" aria-selected="false" hidden>
               Webcam
+            </button>
+            <button type="button" class="panel-tab" id="tabObservations" role="tab" aria-selected="false" hidden>
+              Observations
             </button>
             <button type="button" class="drawer-close-btn" id="drawerCloseBtn" aria-label="Close forecast drawer" title="Close drawer">×</button>
           </div>

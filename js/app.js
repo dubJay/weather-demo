@@ -13,6 +13,9 @@ import {
   AVALANCHE_ZONE_BY_ID,
   AVALANCHE_DANGER_SCALE,
   getEwaicZoneForNwsZone,
+  OBSERVATIONS_EMBED_URL,
+  OBSERVATIONS_AVALANCHES_URL,
+  OBSERVATIONS_SUBMIT_URL,
   REGION_PRESETS,
   CURATED_LOCATIONS,
   WYOMING_BOUNDS,
@@ -21,9 +24,14 @@ import {
 import { buildEwaicMapStyle, getZoneOverlayPaint } from './map-styles.js';
 import {
   fetchAvalancheZones,
+  fetchAvalancheProductDetail,
   findEwaicZoneAtPoint,
   findFeatureAtPoint
 } from './avalanche-client.js';
+import {
+  fetchObservations,
+  fetchObservationDetail
+} from './observations-client.js';
 import {
   fetchSnotelCatalog,
   fetchSnotelSnapshots,
@@ -55,7 +63,12 @@ const params = new URLSearchParams(window.location.search);
 const state = {
   isEmbed: params.get('embed') === '1' || params.get('embed') === 'true',
   features: {
-    avalanche: params.get('avalanche') === '1' || params.get('avalanche') === 'true',
+    avalanche:
+      params.get('avalanche') === '1' ||
+      params.get('avalanche') === 'true' ||
+      params.get('forecast') === '1' ||
+      params.get('forecast') === 'true',
+    observations: params.get('observations') === '1' || params.get('observations') === 'true',
     snotel: params.get('snotel') === '1' || params.get('snotel') === 'true',
     webcams: params.get('webcams') === '1' || params.get('webcams') === 'true',
     loops: ['models', 'loops'].includes(params.get('mode')),
@@ -63,7 +76,7 @@ const state = {
     zone: false
   },
   drawerOpen: false,
-  activePanelTab: 'point', // 'point' | 'zone' | 'snotel' | 'webcam'
+  activePanelTab: 'point', // 'point' | 'zone' | 'snotel' | 'webcam' | 'observations'
   pointSubTab: 'summary', // 'summary' | 'hourly' | 'detailed'
   elevationTipsExpanded: false,
   zonesVisible: true,
@@ -74,6 +87,20 @@ const state = {
   avalancheBoundsByZone: {}, // { [ewaicZoneId]: [[minLon, minLat], [maxLon, maxLat]] }
   avalancheLabelsGeo: null, // FeatureCollection of label points for the 3 EWAIC zones
   featureIdByEwaicZone: {}, // { [ewaicZoneId]: numeric feature.id (nacId) }
+  avProductDetail: null, // { ewaicZoneId, productId, data }
+  avProductLoading: false,
+  avProductError: null,
+  avProductRequestSeq: 0,
+  avDangerDay: 'current', // 'current' | 'tomorrow'
+
+  // Observations state (native API vs embed fallback)
+  obsData: null,
+  obsLoading: false,
+  obsEmbedView: 'observations', // 'observations' | 'avalanches'
+  selectedObsId: null,
+  obsDetail: null,
+  obsDetailLoading: false,
+  obsRequestSeq: 0,
 
   // Silently loaded NWS Zone geometry & alerts (in-memory only for sub-zone resolution & NWS API)
   nwsZoneGeo: null, // { polygons, labels, boundsByZone }
@@ -151,8 +178,10 @@ const dom = {
   tabZoneBadge: document.getElementById('tabZoneBadge'),
   tabSnotel: document.getElementById('tabSnotel'),
   tabWebcam: document.getElementById('tabWebcam'),
+  tabObservations: document.getElementById('tabObservations'),
   panelBody: document.getElementById('panelBody'),
   toggleAvalanche: document.getElementById('toggleAvalanche'),
+  toggleObservations: document.getElementById('toggleObservations'),
   toggleSnotel: document.getElementById('toggleSnotel'),
   toggleWebcams: document.getElementById('toggleWebcams'),
   toggleLoops: document.getElementById('toggleLoops'),
@@ -199,6 +228,21 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+const MT_DT_FMT = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/Denver',
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit'
+});
+
+function formatMountainTime(isoStr) {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${MT_DT_FMT.format(d)} MT`;
 }
 
 function formatUpdated(isoStr) {
@@ -947,6 +991,60 @@ function setWebcamLayersVisibility(visible) {
   }
 }
 
+const OBS_LAYER_IDS = ['ewa-obs-circles'];
+
+function addOrRefreshObsLayers() {
+  if (!map || !map.isStyleLoaded()) return;
+  const isNative = state.obsData?.mode === 'native' && state.obsData?.geojson;
+  const visibility = state.features.observations && isNative ? 'visible' : 'none';
+  const fc = isNative
+    ? {
+        type: 'FeatureCollection',
+        features: (state.obsData.geojson.features || []).map((f) => ({
+          ...f,
+          properties: {
+            ...f.properties,
+            isSelected: f.properties?.id === state.selectedObsId
+          }
+        }))
+      }
+    : { type: 'FeatureCollection', features: [] };
+
+  upsertGeoJsonSource('ewa-obs', fc);
+
+  if (!map.getLayer('ewa-obs-circles')) {
+    map.addLayer({
+      id: 'ewa-obs-circles',
+      type: 'circle',
+      source: 'ewa-obs',
+      layout: { visibility },
+      paint: {
+        'circle-radius': ['case', ['boolean', ['get', 'isSelected'], false], 8.5, 6],
+        'circle-color': [
+          'case',
+          ['boolean', ['get', 'isSelected'], false],
+          '#F26511',
+          ['boolean', ['get', 'hasAvalanches'], false],
+          '#DC2626',
+          '#7C3AED'
+        ],
+        'circle-stroke-color': '#FFFFFF',
+        'circle-stroke-width': ['case', ['boolean', ['get', 'isSelected'], false], 2.5, 1.8]
+      }
+    });
+  } else {
+    map.setLayoutProperty('ewa-obs-circles', 'visibility', visibility);
+  }
+}
+
+function setObsLayersVisibility(visible) {
+  if (!map) return;
+  const vis = visible && state.obsData?.mode === 'native' ? 'visible' : 'none';
+  for (const id of OBS_LAYER_IDS) {
+    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis);
+  }
+}
+
 /* ============================================================================
  * Map Interaction Handlers
  * ========================================================================== */
@@ -956,6 +1054,7 @@ function bindMapHandlers() {
     addOrRefreshZoneLayers();
     addOrRefreshSnotelLayers();
     addOrRefreshWebcamLayers();
+    addOrRefreshObsLayers();
     apply3dTerrainState();
     map.getCanvas().style.cursor = state.features.point ? 'crosshair' : '';
   });
@@ -993,13 +1092,28 @@ function bindMapHandlers() {
   map.on('mousemove', 'ewa-webcams-fov-fill', onWebcamHover);
   map.on('mouseleave', 'ewa-webcams-fov-fill', onWebcamLeave);
 
+  // Native Observation marker hover pointer & tooltip
+  map.on('mousemove', 'ewa-obs-circles', (e) => {
+    if (!state.features.observations || !e.features?.length) return;
+    const p = e.features[0].properties || {};
+    map.getCanvas().style.cursor = 'pointer';
+    const dt = p.observedAt ? ` · ${escapeHtml(formatMountainTime(p.observedAt))}` : '';
+    dom.mapHoverBanner.innerHTML = `<strong>Observation: ${escapeHtml(p.locationName || 'Field Report')}</strong>${dt}`;
+    dom.mapHoverBanner.classList.add('visible');
+  });
+  map.on('mouseleave', 'ewa-obs-circles', () => {
+    map.getCanvas().style.cursor = state.features.point ? 'crosshair' : '';
+    dom.mapHoverBanner.classList.remove('visible');
+  });
+
   map.on('mousemove', 'ewa-zones-fill', (e) => {
     if (!e.features || !e.features.length) return;
     const feat = e.features[0];
-    // Don't override pointer/tooltip if hovering a SNOTEL or Webcam feature on top
+    // Don't override pointer/tooltip if hovering a SNOTEL, Webcam, or Observation feature on top
     const topLayers = [
       ...(state.features.snotel ? ['ewa-snotel-circles'] : []),
-      ...(state.features.webcams ? ['ewa-webcams-markers', 'ewa-webcams-fov-fill'] : [])
+      ...(state.features.webcams ? ['ewa-webcams-markers', 'ewa-webcams-fov-fill'] : []),
+      ...(state.features.observations && state.obsData?.mode === 'native' ? ['ewa-obs-circles'] : [])
     ].filter((id) => map.getLayer(id));
     if (topLayers.length && map.queryRenderedFeatures(e.point, { layers: topLayers }).length) return;
 
@@ -1067,6 +1181,14 @@ function bindMapHandlers() {
       }
     }
 
+    if (state.features.observations && state.obsData?.mode === 'native' && map.getLayer('ewa-obs-circles')) {
+      const obsHits = map.queryRenderedFeatures(e.point, { layers: ['ewa-obs-circles'] });
+      if (obsHits.length && obsHits[0].properties?.id) {
+        selectObservation(obsHits[0].properties.id, { fly: false });
+        return;
+      }
+    }
+
     if (state.features.point) {
       selectPoint(e.lngLat.lat, e.lngLat.lng, { fly: false });
       return;
@@ -1115,6 +1237,7 @@ function syncHeaderToggles() {
     el.setAttribute('aria-pressed', String(on));
   };
   setToggle(dom.toggleAvalanche, state.features.avalanche);
+  setToggle(dom.toggleObservations, state.features.observations);
   setToggle(dom.toggleSnotel, state.features.snotel);
   setToggle(dom.toggleWebcams, state.features.webcams);
   setToggle(dom.toggleLoops, state.features.loops);
@@ -1127,16 +1250,18 @@ function syncDrawerTabs() {
   const showZone = state.features.avalanche || state.features.zone;
   const showSnotel = state.features.snotel;
   const showWebcam = state.features.webcams;
+  const showObs = state.features.observations;
   dom.tabPoint.hidden = !showPoint;
   dom.tabZone.hidden = !showZone;
   if (dom.tabSnotel) dom.tabSnotel.hidden = !showSnotel;
   if (dom.tabWebcam) dom.tabWebcam.hidden = !showWebcam;
+  if (dom.tabObservations) dom.tabObservations.hidden = !showObs;
   if (dom.tabZoneLabel) {
     dom.tabZoneLabel.textContent =
       state.features.avalanche && state.features.zone
         ? 'Zone & Avalanche'
         : state.features.avalanche
-          ? 'Avalanche Conditions'
+          ? 'Avalanche Forecast'
           : 'Zone Forecast';
   }
 }
@@ -1144,9 +1269,122 @@ function syncDrawerTabs() {
 function pickFallbackDrawerTab() {
   if (state.features.point) return 'point';
   if (state.features.zone || (state.features.avalanche && state.selectedEwaicZoneId)) return 'zone';
+  if (state.features.observations) return 'observations';
   if (state.features.snotel && state.selectedSnotelTriplet) return 'snotel';
   if (state.features.webcams && state.selectedCamId) return 'webcam';
   return null;
+}
+
+async function loadAvalancheProductForZone(ewaicZoneId) {
+  if (!state.features.avalanche || !ewaicZoneId) return;
+  const av = state.avalancheData?.byZoneId?.[ewaicZoneId];
+  if (!av || !av.productId) {
+    state.avProductLoading = false;
+    state.avProductError = null;
+    if (state.avProductDetail?.ewaicZoneId !== ewaicZoneId) state.avProductDetail = null;
+    return;
+  }
+  if (state.avProductDetail?.productId === av.productId && state.avProductDetail?.ewaicZoneId === ewaicZoneId) {
+    return;
+  }
+  const reqSeq = ++state.avProductRequestSeq;
+  state.avProductLoading = true;
+  state.avProductError = null;
+  state.avDangerDay = 'current';
+  if (state.drawerOpen && state.activePanelTab === 'zone') renderPanel();
+
+  try {
+    const product = await fetchAvalancheProductDetail(av.productId);
+    if (reqSeq !== state.avProductRequestSeq || !state.features.avalanche || state.selectedEwaicZoneId !== ewaicZoneId) {
+      return;
+    }
+    state.avProductDetail = { ewaicZoneId, productId: av.productId, data: product };
+    state.avProductLoading = false;
+    if (state.drawerOpen && state.activePanelTab === 'zone') renderPanel();
+  } catch (err) {
+    if (reqSeq !== state.avProductRequestSeq || !state.features.avalanche || state.selectedEwaicZoneId !== ewaicZoneId) {
+      return;
+    }
+    state.avProductLoading = false;
+    state.avProductError = err.message || 'Could not load full NAC forecast detail.';
+    if (state.drawerOpen && state.activePanelTab === 'zone') renderPanel();
+  }
+}
+
+async function setObservationsEnabled(enabled) {
+  state.features.observations = Boolean(enabled);
+  syncHeaderToggles();
+  syncDrawerTabs();
+
+  if (state.features.observations) {
+    if (!state.obsData && !state.obsLoading) {
+      state.obsLoading = true;
+      openDrawer('observations');
+      try {
+        const res = await fetchObservations({ days: 14 });
+        if (!state.features.observations) return;
+        state.obsData = res;
+        if (res.mode === 'native') {
+          if (map && map.isStyleLoaded()) addOrRefreshObsLayers();
+          else map?.once('load', addOrRefreshObsLayers);
+        }
+      } catch (err) {
+        console.warn('Observations load fallback:', err);
+      } finally {
+        state.obsLoading = false;
+        if (state.features.observations && state.drawerOpen && state.activePanelTab === 'observations') {
+          renderPanel();
+        }
+      }
+    } else {
+      if (state.obsData?.mode === 'native') {
+        if (map && map.isStyleLoaded()) addOrRefreshObsLayers();
+        setObsLayersVisibility(true);
+      }
+      openDrawer('observations');
+    }
+  } else {
+    state.obsRequestSeq++;
+    state.selectedObsId = null;
+    state.obsDetail = null;
+    setObsLayersVisibility(false);
+    if (map && map.getSource('ewa-obs')) {
+      map.getSource('ewa-obs').setData({ type: 'FeatureCollection', features: [] });
+    }
+    reconcileDrawerAfterToggleOff('observations');
+    if (state.drawerOpen && state.activePanelTab === 'observations') renderPanel();
+  }
+  resizeMapSmooth();
+}
+
+async function selectObservation(obsId, { fly = false } = {}) {
+  if (!obsId) return;
+  const obs = state.obsData?.byId?.[obsId] || null;
+  state.selectedObsId = obsId;
+  state.obsDetail = obs;
+  if (map && map.isStyleLoaded()) addOrRefreshObsLayers();
+
+  if (fly && map && obs && Number.isFinite(obs.lat) && Number.isFinite(obs.lon)) {
+    map.flyTo({ center: [obs.lon, obs.lat], zoom: Math.max(map.getZoom(), 10.5), duration: 750 });
+  }
+
+  openDrawer('observations');
+
+  const reqSeq = ++state.obsRequestSeq;
+  state.obsDetailLoading = true;
+  renderPanel();
+  try {
+    const res = await fetchObservationDetail(obsId);
+    if (reqSeq !== state.obsRequestSeq || state.selectedObsId !== obsId || !state.features.observations) return;
+    if (res.mode === 'native' && res.observation) {
+      state.obsDetail = res.observation;
+    }
+  } finally {
+    if (reqSeq === state.obsRequestSeq && state.selectedObsId === obsId) {
+      state.obsDetailLoading = false;
+      if (state.drawerOpen && state.activePanelTab === 'observations') renderPanel();
+    }
+  }
 }
 
 function reconcileDrawerAfterToggleOff(turnedOffTab) {
@@ -1317,15 +1555,20 @@ function setAvalancheEnabled(enabled) {
   applyZoneLayerPaint();
 
   if (state.features.avalanche) {
-    // On All Zones, keep map full-width with shaded polygons + legend; if a specific zone is already selected, open its Avalanche card
+    // On All Zones, keep map full-width with shaded polygons + legend; if a specific zone is already selected, open its Avalanche forecast
     if (state.selectedEwaicZoneId) {
       openDrawer('zone', { load: state.features.zone });
+      loadAvalancheProductForZone(state.selectedEwaicZoneId);
     } else if (state.drawerOpen) {
       renderPanel();
     }
-  } else if (state.drawerOpen && state.activePanelTab === 'zone') {
-    if (state.features.zone) renderPanel();
-    else reconcileDrawerAfterToggleOff('zone');
+  } else {
+    state.avProductRequestSeq++;
+    state.avProductLoading = false;
+    if (state.drawerOpen && state.activePanelTab === 'zone') {
+      if (state.features.zone) renderPanel();
+      else reconcileDrawerAfterToggleOff('zone');
+    }
   }
   resizeMapSmooth();
 }
@@ -1359,9 +1602,15 @@ function setZoneEnabled(enabled) {
 }
 
 function closeDrawer() {
-  // Closing the drawer toggles OFF Point Forecast & Zone Forecast, while keeping Avalanche map overlay active if ON
+  // Closing the drawer toggles OFF Point Forecast, Zone Forecast, and embed-mode Observations,
+  // while keeping active map layers (Avalanche, SNOTEL, Webcams, native Observations) ON.
   state.features.point = false;
   state.features.zone = false;
+  if (state.features.observations && state.obsData?.mode !== 'native') {
+    state.features.observations = false;
+    state.obsRequestSeq++;
+    if (dom.panelBody) dom.panelBody.innerHTML = ''; // unload embed iframe cleanly
+  }
   syncPointMarkerVisibility();
   syncHeaderToggles();
   syncDrawerTabs();
@@ -1403,8 +1652,16 @@ function setActivePanelTab(tab, { load = true } = {}) {
     dom.tabWebcam.classList.toggle('active', tab === 'webcam');
     dom.tabWebcam.setAttribute('aria-selected', String(tab === 'webcam'));
   }
+  if (dom.tabObservations) {
+    dom.tabObservations.classList.toggle('active', tab === 'observations');
+    dom.tabObservations.setAttribute('aria-selected', String(tab === 'observations'));
+  }
   syncHeaderToggles();
   syncDrawerTabs();
+
+  if (tab === 'zone' && state.features.avalanche && state.selectedEwaicZoneId) {
+    loadAvalancheProductForZone(state.selectedEwaicZoneId);
+  }
 
   // If switching to Zone tab and Zone Forecast is ON with a selected EWAIC zone without loaded NWS data yet, fetch it
   if (load && tab === 'zone' && state.features.zone && state.selectedEwaicZoneId) {
@@ -1591,6 +1848,9 @@ async function selectEwaicZone(ewaicZoneId, { nwsZoneId = null, fly = true } = {
   // Strict feature gating: only open/update the drawer if Avalanche or Zone Forecast is ON
   if (state.features.avalanche || state.features.zone) {
     openDrawer('zone', { load: false });
+    if (state.features.avalanche) {
+      loadAvalancheProductForZone(ewaicZoneId);
+    }
     if (state.features.zone) {
       await loadZoneForecast(targetNwsId);
     } else {
@@ -2215,47 +2475,307 @@ function renderPointPanel() {
   `;
 }
 
+const NAC_LIKELIHOOD_STEPS = [
+  { key: 'unlikely', label: 'Unlikely' },
+  { key: 'possible', label: 'Possible' },
+  { key: 'likely', label: 'Likely' },
+  { key: 'very likely', label: 'Very Likely' },
+  { key: 'almost certain', label: 'Almost Certain' }
+];
+
+const NAC_ASPECTS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
+const NAC_BANDS = [
+  { key: 'upper', r0: 7, r1: 23 },
+  { key: 'middle', r0: 23, r1: 39 },
+  { key: 'lower', r0: 39, r1: 55 }
+];
+
+function nacDangerMeta(level) {
+  const n = Number(level);
+  if (Number.isInteger(n) && n >= 1 && n <= 5 && AVALANCHE_DANGER_SCALE[n]) {
+    return AVALANCHE_DANGER_SCALE[n];
+  }
+  return AVALANCHE_DANGER_SCALE['-1'];
+}
+
+function renderProseParagraphs(paragraphs) {
+  if (!Array.isArray(paragraphs) || !paragraphs.length) return '';
+  return `<div class="nac-prose">${paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('')}</div>`;
+}
+
+function renderNacDangerPyramidSvg(dayDanger) {
+  if (!dayDanger) return '';
+  const tiers = [
+    { key: 'upper', label: 'Above Treeline', pts: '124,6 196,6 232,43 88,43', ty: 24, subY: 36 },
+    { key: 'middle', label: 'Near Treeline', pts: '86,46 234,46 270,83 50,83', ty: 63, subY: 75 },
+    { key: 'lower', label: 'Below Treeline', pts: '48,86 272,86 308,123 12,123', ty: 103, subY: 115 }
+  ];
+  const shapes = tiers
+    .map((t) => {
+      const m = nacDangerMeta(dayDanger[t.key]);
+      const lvlText = m.level >= 1 ? `${m.level} - ${m.label}` : m.label;
+      return `
+        <polygon points="${t.pts}" fill="${escapeHtml(m.color)}" stroke="#ffffff" stroke-width="2" stroke-linejoin="round" />
+        <text x="160" y="${t.ty}" text-anchor="middle" fill="${escapeHtml(m.textColor)}" font-size="10.5" font-weight="900" font-family="Lato, sans-serif">${escapeHtml(t.label)}</text>
+        <text x="160" y="${t.subY}" text-anchor="middle" fill="${escapeHtml(m.textColor)}" font-size="10" font-weight="700" font-family="Lato, sans-serif">${escapeHtml(lvlText)}</text>
+      `;
+    })
+    .join('');
+  return `<svg viewBox="0 0 320 128" class="nac-pyramid-svg" role="img" aria-label="Avalanche danger by elevation band">${shapes}</svg>`;
+}
+
+function renderAspectElevationRoseSvg(locations) {
+  const active = new Set((Array.isArray(locations) ? locations : []).map((s) => String(s || '').trim().toLowerCase()));
+  const cx = 70;
+  const cy = 70;
+  const toXY = (deg, r) => {
+    const rad = ((deg - 90) * Math.PI) / 180;
+    return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
+  };
+
+  let sectors = '';
+  for (const band of NAC_BANDS) {
+    for (let k = 0; k < NAC_ASPECTS.length; k++) {
+      const aspect = NAC_ASPECTS[k];
+      const a0 = k * 45 - 22.5;
+      const a1 = k * 45 + 22.5;
+      const [x0o, y0o] = toXY(a0, band.r1);
+      const [x1o, y1o] = toXY(a1, band.r1);
+      const [x1i, y1i] = toXY(a1, band.r0);
+      const [x0i, y0i] = toXY(a0, band.r0);
+      const d = `M${x0o.toFixed(1)} ${y0o.toFixed(1)} A${band.r1} ${band.r1} 0 0 1 ${x1o.toFixed(1)} ${y1o.toFixed(1)} L${x1i.toFixed(1)} ${y1i.toFixed(1)} A${band.r0} ${band.r0} 0 0 0 ${x0i.toFixed(1)} ${y0i.toFixed(1)} Z`;
+      const isOn = active.has(`${aspect} ${band.key}`);
+      const fill = isOn ? '#F26511' : '#e5e7eb';
+      sectors += `<path d="${d}" fill="${fill}" stroke="#ffffff" stroke-width="1.2" />`;
+    }
+  }
+
+  return `
+    <svg viewBox="0 0 140 140" class="nac-rose-svg" role="img" aria-label="Aspect and elevation avalanche problem rose">
+      ${sectors}
+      <circle cx="${cx}" cy="${cy}" r="7" fill="#ffffff" stroke="#d1d5db" stroke-width="1" />
+      <text x="70" y="10" text-anchor="middle" fill="#22130B" font-size="10" font-weight="900" font-family="Lato, sans-serif">N</text>
+      <text x="133" y="73.5" text-anchor="middle" fill="#22130B" font-size="10" font-weight="900" font-family="Lato, sans-serif">E</text>
+      <text x="70" y="138" text-anchor="middle" fill="#22130B" font-size="10" font-weight="900" font-family="Lato, sans-serif">S</text>
+      <text x="7" y="73.5" text-anchor="middle" fill="#22130B" font-size="10" font-weight="900" font-family="Lato, sans-serif">W</text>
+    </svg>
+  `;
+}
+
+function renderNacProblemsHtml(problems) {
+  if (!Array.isArray(problems) || !problems.length) return '';
+  const cards = problems
+    .map((p) => {
+      const likeIdx = NAC_LIKELIHOOD_STEPS.findIndex((s) => s.key === p.likelihood);
+      const likeLabel = likeIdx >= 0 ? NAC_LIKELIHOOD_STEPS[likeIdx].label : p.likelihood || '—';
+      const likeBars = NAC_LIKELIHOOD_STEPS.map(
+        (s, idx) => `<span class="nac-scale-seg ${idx === likeIdx ? 'is-active' : ''}" title="${escapeHtml(s.label)}">${idx + 1}</span>`
+      ).join('');
+
+      const sMin = Number(p.sizeMin);
+      const sMax = Number(p.sizeMax ?? p.sizeMin);
+      const hasSize = Number.isFinite(sMin) && sMin > 0;
+      const sizeText = hasSize
+        ? sMax > sMin
+          ? `D${p.sizeMin}–D${p.sizeMax}`
+          : `D${p.sizeMin}`
+        : '—';
+      const sizeBars = [1, 2, 3, 4, 5]
+        .map((d) => {
+          const on = hasSize && d >= Math.floor(sMin) && d <= Math.ceil(Number.isFinite(sMax) ? sMax : sMin);
+          return `<span class="nac-scale-seg ${on ? 'is-active' : ''}">D${d}</span>`;
+        })
+        .join('');
+
+      const iconHref = safeHref(p.iconUrl);
+      const iconHtml = iconHref
+        ? `<img class="nac-prob-icon" src="${escapeHtml(iconHref)}" alt="" referrerpolicy="no-referrer" />`
+        : '';
+
+      const pMediaThumb = p.media?.url?.thumbnail || p.media?.url?.medium || p.media?.url?.large || null;
+      const pMediaFull = p.media?.url?.large || p.media?.url?.original || pMediaThumb;
+      const pMediaHtml =
+        pMediaThumb && safeHref(pMediaThumb) && safeHref(pMediaFull)
+          ? `<a class="nac-media-item" href="${escapeHtml(safeHref(pMediaFull))}" target="_blank" rel="noopener noreferrer">
+              <img src="${escapeHtml(safeHref(pMediaThumb))}" alt="${escapeHtml(p.media.caption || p.name)}" loading="lazy" referrerpolicy="no-referrer" />
+              ${p.media.caption ? `<span>${escapeHtml(p.media.caption)}</span>` : ''}
+            </a>`
+          : '';
+
+      return `
+        <article class="nac-problem-card">
+          <div class="nac-prob-head">
+            <span class="nac-prob-rank">#${escapeHtml(p.rank)}</span>
+            <h4 class="nac-prob-title">${escapeHtml(p.name)}</h4>
+            ${iconHtml}
+          </div>
+          <div class="nac-prob-visuals">
+            ${renderAspectElevationRoseSvg(p.locations)}
+            <div class="nac-scales">
+              <div class="nac-scale-block">
+                <div class="nac-scale-head"><span>Likelihood</span><b>${escapeHtml(likeLabel)}</b></div>
+                <div class="nac-scale-bar">${likeBars}</div>
+              </div>
+              <div class="nac-scale-block">
+                <div class="nac-scale-head"><span>Size</span><b>${escapeHtml(sizeText)}</b></div>
+                <div class="nac-scale-bar">${sizeBars}</div>
+              </div>
+            </div>
+          </div>
+          ${renderProseParagraphs(p.discussionParagraphs)}
+          ${pMediaHtml}
+        </article>
+      `;
+    })
+    .join('');
+
+  return `
+    <div class="nac-section">
+      <h4 class="nac-section-title">Avalanche Problems</h4>
+      <div class="nac-problems">${cards}</div>
+    </div>
+  `;
+}
+
+function formatAuthorName(raw) {
+  if (!raw) return '';
+  const str = String(raw).trim();
+  if (!str) return '';
+  if (str === str.toLowerCase()) {
+    return str.replace(/\b([a-z])/g, (m) => m.toUpperCase());
+  }
+  return str;
+}
+
 function renderAvalancheCardHtml(ewaicZoneId) {
   const cfg = AVALANCHE_ZONE_BY_ID[ewaicZoneId];
   if (!cfg) return '';
   const av = state.avalancheData?.byZoneId?.[ewaicZoneId] || null;
+  const prod = state.avProductDetail?.ewaicZoneId === ewaicZoneId ? state.avProductDetail.data : null;
   const fallbackScale = AVALANCHE_DANGER_SCALE['-1'];
 
   const dangerLevel = av ? av.dangerLevel : -1;
   const dangerColor = av ? av.dangerColor : fallbackScale.color;
   const dangerTextColor = av ? av.dangerTextColor : fallbackScale.textColor;
+  const isLightBg = dangerTextColor === '#111111';
   const badgeText =
     dangerLevel === -1
-      ? 'No Rating · Snowpack Summary'
+      ? prod?.productType === 'summary'
+        ? 'No Rating · Snowpack Summary'
+        : 'No Rating'
       : `${dangerLevel} · ${av.dangerLabel}`;
 
-  const warningHtml =
-    av?.warningActive
-      ? `<div class="av-warning-banner" role="alert">⚠ Avalanche Warning Active${av.warningReason ? `: ${escapeHtml(av.warningReason)}` : ''}</div>`
+  const issuedRaw = prod?.publishedTime || av?.publishedTime || av?.startDate || null;
+  const expiresRaw = prod?.expiresTime || av?.endDate || null;
+  const metaParts = [];
+  if (prod?.author) metaParts.push(`By ${formatAuthorName(prod.author)}`);
+  if (issuedRaw) metaParts.push(`Issued ${formatMountainTime(issuedRaw)}`);
+  if (expiresRaw) metaParts.push(`Expires ${formatMountainTime(expiresRaw)}`);
+
+  const warningHtml = av?.warningActive
+    ? `<div class="av-warning-banner" role="alert">⚠ Avalanche Warning Active${av.warningReason ? `: ${escapeHtml(av.warningReason)}` : ''}</div>`
+    : '';
+
+  // 3-band elevation danger pyramid (when rated 1..5) or compact summary pill
+  const activeDay = state.avDangerDay === 'tomorrow' && prod?.danger?.tomorrow ? 'tomorrow' : 'current';
+  const dayDanger = prod?.danger?.[activeDay] || prod?.danger?.current || null;
+  const hasRatedBand =
+    dayDanger &&
+    [dayDanger.upper, dayDanger.middle, dayDanger.lower].some((v) => Number.isInteger(v) && v >= 1 && v <= 5);
+
+  let dangerVisualHtml = '';
+  if (hasRatedBand) {
+    const dayToggleHtml = prod?.danger?.tomorrow
+      ? `<div class="nac-day-toggle" role="group" aria-label="Forecast day">
+          <button type="button" class="nac-day-btn ${activeDay === 'current' ? 'active' : ''}" data-action="nac-danger-day" data-day="current" aria-pressed="${String(activeDay === 'current')}">Today</button>
+          <button type="button" class="nac-day-btn ${activeDay === 'tomorrow' ? 'active' : ''}" data-action="nac-danger-day" data-day="tomorrow" aria-pressed="${String(activeDay === 'tomorrow')}">Tomorrow</button>
+        </div>`
+      : '';
+    dangerVisualHtml = `<div class="nac-pyramid-box">${dayToggleHtml}${renderNacDangerPyramidSvg(dayDanger)}</div>`;
+  } else {
+    const statusLabel = av?.offSeason
+      ? 'Off-Season · No Daily Rating'
+      : 'Snowpack Summary · No Daily Danger Rating';
+    dangerVisualHtml = `<span class="nac-summary-pill">${escapeHtml(statusLabel)}</span>`;
+  }
+
+  const bottomLineParas =
+    prod?.bottomLineParagraphs?.length
+      ? prod.bottomLineParagraphs
+      : [av?.bottomLine || av?.travelAdvice || 'Check the Eastern Wyoming Avalanche Information Center for current backcountry snowpack and avalanche conditions.'];
+
+  const loadingHtml = state.avProductLoading
+    ? '<div class="nac-loading-note">Loading full NAC avalanche forecast details…</div>'
+    : '';
+
+  const problemsHtml = prod ? renderNacProblemsHtml(prod.problems) : '';
+
+  const hazardHtml =
+    prod?.hazardDiscussionParagraphs?.length
+      ? `<div class="nac-section">
+          <h4 class="nac-section-title">Hazard Discussion</h4>
+          ${renderProseParagraphs(prod.hazardDiscussionParagraphs)}
+        </div>`
       : '';
 
-  const summaryText =
-    av?.bottomLine ||
-    av?.travelAdvice ||
-    'Check the Eastern Wyoming Avalanche Information Center for current backcountry snowpack and avalanche conditions.';
+  const weatherDiscHtml =
+    prod?.weatherDiscussionParagraphs?.length
+      ? `<div class="nac-section">
+          <h4 class="nac-section-title">Weather Discussion</h4>
+          ${renderProseParagraphs(prod.weatherDiscussionParagraphs)}
+        </div>`
+      : '';
 
-  const pubRaw = av?.publishedTime || av?.startDate || null;
-  const pubText = pubRaw ? `Published ${formatUpdated(pubRaw)}` : 'Source: Avalanche.org · EWAIC';
-  const advisoryUrl = av?.link || cfg.forecastUrl;
+  const mediaItems = (prod?.media || [])
+    .filter((m) => m && m.url)
+    .map((m) => {
+      const thumb = safeHref(m.url.thumbnail || m.url.medium || m.url.large || m.url.original);
+      const full = safeHref(m.url.large || m.url.original || m.url.medium || thumb);
+      if (!thumb || !full) return '';
+      return `
+        <a class="nac-media-item" href="${escapeHtml(full)}" target="_blank" rel="noopener noreferrer">
+          <img src="${escapeHtml(thumb)}" alt="${escapeHtml(m.caption || `${cfg.name} avalanche media`)}" loading="lazy" referrerpolicy="no-referrer" />
+          ${m.caption ? `<span>${escapeHtml(m.caption)}</span>` : ''}
+        </a>
+      `;
+    })
+    .filter(Boolean)
+    .join('');
+
+  const mediaGalleryHtml = mediaItems
+    ? `<div class="nac-section">
+        <h4 class="nac-section-title">Media</h4>
+        <div class="nac-media-grid">${mediaItems}</div>
+      </div>`
+    : '';
+
+  const advisoryUrl = safeHref(av?.link || cfg.forecastUrl);
 
   return `
-    <section class="av-card" aria-label="Avalanche conditions for ${escapeHtml(cfg.name)}">
-      <div class="av-card-head">
-        <span class="av-card-kicker">Avalanche Conditions · ${escapeHtml(cfg.name)}</span>
-        <span class="av-danger-badge" style="background:${escapeHtml(dangerColor)};color:${escapeHtml(dangerTextColor)};">
-          ${escapeHtml(badgeText)}
-        </span>
+    <section class="nac-forecast" aria-label="Avalanche forecast for ${escapeHtml(cfg.name)}">
+      <div class="nac-banner ${isLightBg ? 'is-light-bg' : ''}" style="background:${escapeHtml(dangerColor)};color:${escapeHtml(dangerTextColor)};">
+        <div class="nac-banner-top">
+          <span class="nac-banner-zone">${escapeHtml(cfg.name)}</span>
+          <span class="nac-banner-level">${escapeHtml(badgeText)}</span>
+        </div>
+        ${metaParts.length ? `<div class="nac-banner-meta">${metaParts.map((m) => `<span>${escapeHtml(m)}</span>`).join('')}</div>` : ''}
       </div>
-      ${warningHtml}
-      <p class="av-card-body">${escapeHtml(summaryText)}</p>
-      <div class="av-card-footer">
-        <span class="av-card-meta">${escapeHtml(pubText)}</span>
-        ${externalLinkHtml(advisoryUrl, 'Read Full Advisory on ewyoavalanche.org ↗', 'class="av-card-link"')}
+      <div class="nac-body">
+        ${warningHtml}
+        ${dangerVisualHtml}
+        ${loadingHtml}
+        <div class="nac-bottom-line">
+          <h4 class="nac-section-title">Bottom Line</h4>
+          ${renderProseParagraphs(bottomLineParas)}
+        </div>
+        ${problemsHtml}
+        ${hazardHtml}
+        ${weatherDiscHtml}
+        ${mediaGalleryHtml}
+      </div>
+      <div class="nac-footer">
+        <span>Source: Avalanche.org · EWAIC (NAC Public API)</span>
+        ${advisoryUrl ? `<a href="${escapeHtml(advisoryUrl)}" target="_blank" rel="noopener noreferrer">View on Avalanche.org / EWAIC ↗</a>` : ''}
       </div>
     </section>
   `;
@@ -2870,8 +3390,134 @@ function renderWebcamPanel() {
   `;
 }
 
+function renderObservationsPanel() {
+  if (state.obsLoading && !state.obsData) {
+    dom.panelBody.innerHTML = renderLoadingHtml('Loading field observations…', 'Checking NAC Avalanche.org observations feed');
+    return;
+  }
+
+  const data = state.obsData;
+  const submitHref = safeHref(data?.submitUrl || OBSERVATIONS_SUBMIT_URL) || OBSERVATIONS_SUBMIT_URL;
+  const submitBtnHtml = `<a class="obs-submit-btn" href="${escapeHtml(submitHref)}" target="_blank" rel="noopener noreferrer">Submit Obs ↗</a>`;
+
+  // Embed mode (HTTP 401/403/CORS on non-authorized origins like localhost / github.io)
+  if (!data || data.mode !== 'native') {
+    const view = state.obsEmbedView === 'avalanches' ? 'avalanches' : 'observations';
+    const iframeUrl = safeHref(
+      view === 'avalanches'
+        ? data?.avalanchesUrl || OBSERVATIONS_AVALANCHES_URL
+        : data?.embedUrl || OBSERVATIONS_EMBED_URL
+    );
+    dom.panelBody.innerHTML = `
+      <div class="obs-wrap">
+        <div class="obs-toolbar">
+          <div class="obs-view-switch" role="group" aria-label="Observations view">
+            <button type="button" class="obs-view-btn ${view === 'observations' ? 'active' : ''}" data-action="obs-embed-view" data-view="observations" aria-pressed="${String(view === 'observations')}">Observations</button>
+            <button type="button" class="obs-view-btn ${view === 'avalanches' ? 'active' : ''}" data-action="obs-embed-view" data-view="avalanches" aria-pressed="${String(view === 'avalanches')}">Avalanches</button>
+          </div>
+          ${submitBtnHtml}
+        </div>
+        <div class="obs-iframe-wrap">
+          ${iframeUrl ? `<iframe class="obs-iframe" src="${escapeHtml(iframeUrl)}" title="EWAIC ${view === 'avalanches' ? 'Avalanches' : 'Observations'}" loading="lazy"></iframe>` : ''}
+        </div>
+        <div class="obs-embed-note">
+          Live observation markers automatically activate on the map when served from an NAC-authorized domain (<code>ewyoavalanche.org</code>).
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // Native mode (HTTP 200 on NAC-authorized origins)
+  const selected = state.selectedObsId ? state.obsDetail || data.byId[state.selectedObsId] || null : null;
+
+  if (selected) {
+    const dt = selected.observedAt ? formatMountainTime(selected.observedAt) : '';
+    const badges = [];
+    if (selected.instability?.avalanches) {
+      badges.push(`<span class="obs-badge warn">Avalanches${selected.avalanchesCount ? ` (${selected.avalanchesCount})` : ''}</span>`);
+    }
+    if (selected.instability?.cracking) badges.push('<span class="obs-badge">Cracking</span>');
+    if (selected.instability?.collapsing) badges.push('<span class="obs-badge">Collapsing</span>');
+    if (selected.observerType) badges.push(`<span class="obs-badge">${escapeHtml(selected.observerType)}</span>`);
+
+    const mediaHtml = (selected.media || [])
+      .map((m) => {
+        const u = typeof m.url === 'object' ? m.url : { large: m.url, thumbnail: m.url };
+        const thumb = safeHref(u.thumbnail || u.medium || u.large || u.original);
+        const full = safeHref(u.large || u.original || u.medium || thumb);
+        if (!thumb || !full) return '';
+        return `<a class="nac-media-item" href="${escapeHtml(full)}" target="_blank" rel="noopener noreferrer">
+          <img src="${escapeHtml(thumb)}" alt="${escapeHtml(m.caption || selected.locationName)}" loading="lazy" referrerpolicy="no-referrer" />
+          ${m.caption ? `<span>${escapeHtml(m.caption)}</span>` : ''}
+        </a>`;
+      })
+      .filter(Boolean)
+      .join('');
+
+    const permHref = safeHref(selected.permalink);
+
+    dom.panelBody.innerHTML = `
+      <div class="obs-wrap">
+        <div class="obs-toolbar">
+          <button type="button" class="btn-secondary" data-action="obs-back">← All Observations</button>
+          ${submitBtnHtml}
+        </div>
+        <div class="forecast-kicker">
+          <span class="kicker-pill">FIELD OBSERVATION</span>
+          ${dt ? `<span class="updated-stamp">${escapeHtml(dt)}</span>` : ''}
+        </div>
+        <h3 class="snotel-title">${escapeHtml(selected.locationName)}</h3>
+        <p class="snotel-meta">${escapeHtml([selected.zoneName, selected.organization].filter(Boolean).join(' · '))}</p>
+        ${badges.length ? `<div class="obs-badges">${badges.join('')}</div>` : ''}
+        ${state.obsDetailLoading ? '<div class="nac-loading-note">Loading full observation details…</div>' : ''}
+        ${selected.summary ? `<div class="nac-prose"><p>${escapeHtml(selected.summary)}</p></div>` : ''}
+        ${mediaHtml ? `<div class="nac-media-grid">${mediaHtml}</div>` : ''}
+        <div class="panel-links">
+          ${permHref ? externalLinkHtml(permHref, 'View Full Observation ↗') : ''}
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  const list = data.observations || [];
+  dom.panelBody.innerHTML = `
+    <div class="obs-wrap">
+      <div class="obs-toolbar">
+        <span class="kicker-pill">RECENT OBSERVATIONS (${list.length})</span>
+        ${submitBtnHtml}
+      </div>
+      ${
+        list.length
+          ? `<div class="obs-list">
+              ${list
+                .map((o) => {
+                  const dt = o.observedAt ? formatMountainTime(o.observedAt) : '';
+                  const flags = [];
+                  if (o.instability?.avalanches) flags.push('<span class="obs-badge warn">Avalanches</span>');
+                  if (o.instability?.cracking) flags.push('<span class="obs-badge">Cracking</span>');
+                  if (o.instability?.collapsing) flags.push('<span class="obs-badge">Collapsing</span>');
+                  return `
+                    <button type="button" class="obs-item" data-action="pick-obs" data-obs-id="${escapeHtml(o.id)}">
+                      <span class="obs-item-title">${escapeHtml(o.locationName)}</span>
+                      <span class="obs-item-meta">${escapeHtml([dt, o.zoneName, o.observerType].filter(Boolean).join(' · '))}</span>
+                      ${flags.length ? `<div class="obs-badges">${flags.join('')}</div>` : ''}
+                    </button>
+                  `;
+                })
+                .join('')}
+            </div>`
+          : '<p style="font-size:13px;color:var(--text-muted);">No field observations posted in the past 14 days.</p>'
+      }
+    </div>
+  `;
+}
+
 function renderPanel() {
-  if (state.activePanelTab === 'snotel') {
+  if (state.activePanelTab === 'observations') {
+    renderObservationsPanel();
+  } else if (state.activePanelTab === 'snotel') {
     renderSnotelPanel();
   } else if (state.activePanelTab === 'webcam') {
     renderWebcamPanel();
@@ -2938,6 +3584,23 @@ dom.panelBody.addEventListener('click', (e) => {
       state.webcamCacheBust = Date.now();
       renderPanel();
       break;
+    case 'nac-danger-day':
+      state.avDangerDay = el.dataset.day === 'tomorrow' ? 'tomorrow' : 'current';
+      renderPanel();
+      break;
+    case 'obs-embed-view':
+      state.obsEmbedView = el.dataset.view === 'avalanches' ? 'avalanches' : 'observations';
+      renderPanel();
+      break;
+    case 'pick-obs':
+      selectObservation(el.dataset.obsId, { fly: true });
+      break;
+    case 'obs-back':
+      state.selectedObsId = null;
+      state.obsDetail = null;
+      if (map && map.isStyleLoaded()) addOrRefreshObsLayers();
+      renderPanel();
+      break;
     case 'quick-point': {
       const loc = CURATED_LOCATIONS.find((l) => l.name === el.dataset.quickName);
       if (loc) selectPoint(loc.lat, loc.lon, { fly: true, zoom: 11.2, label: loc.name });
@@ -2965,12 +3628,17 @@ dom.panelBody.addEventListener('click', (e) => {
   }
 });
 
-/* Capture-phase image error handler for webcam snapshots (shows clean fallback panel without inline JS) */
+/* Capture-phase image error handler for webcam snapshots & NAC problem icons (clean fallback without inline JS) */
 dom.panelBody.addEventListener(
   'error',
   (e) => {
     const img = e.target;
-    if (!img || !img.classList?.contains('webcam-img')) return;
+    if (!img || !img.classList) return;
+    if (img.classList.contains('nac-prob-icon')) {
+      img.hidden = true;
+      return;
+    }
+    if (!img.classList.contains('webcam-img')) return;
     img.hidden = true;
     const fb = img.parentElement?.querySelector('.webcam-fallback');
     if (fb) fb.hidden = false;
@@ -3012,9 +3680,11 @@ dom.tabPoint.addEventListener('click', () => openDrawer('point'));
 dom.tabZone.addEventListener('click', () => openDrawer('zone'));
 dom.tabSnotel?.addEventListener('click', () => openDrawer('snotel'));
 dom.tabWebcam?.addEventListener('click', () => openDrawer('webcam'));
+dom.tabObservations?.addEventListener('click', () => openDrawer('observations'));
 dom.drawerCloseBtn.addEventListener('click', closeDrawer);
 
 dom.toggleAvalanche.addEventListener('click', () => setAvalancheEnabled(!state.features.avalanche));
+dom.toggleObservations?.addEventListener('click', () => setObservationsEnabled(!state.features.observations));
 dom.toggleSnotel?.addEventListener('click', () => setSnotelEnabled(!state.features.snotel));
 dom.toggleWebcams?.addEventListener('click', () => setWebcamsEnabled(!state.features.webcams));
 dom.togglePoint.addEventListener('click', () => setPointEnabled(!state.features.point));
@@ -3185,3 +3855,4 @@ bootstrap();
 if (state.features.loops) setLoopsEnabled(true);
 if (state.features.snotel) setSnotelEnabled(true);
 if (state.features.webcams) setWebcamsEnabled(true);
+if (state.features.observations) setObservationsEnabled(true);
