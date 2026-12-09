@@ -4234,7 +4234,7 @@ function renderSheltersPanel() {
   let selectedHtml = '';
   if (selected) {
     const coordsText = `${selected.lat.toFixed(5)}, ${selected.lon.toFixed(5)}`;
-    const dirUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${selected.lat},${selected.lon}`)}`;
+    const googleMapUrl = `https://www.google.com/maps?q=${encodeURIComponent(`${selected.lat},${selected.lon}`)}&t=k&z=16`;
     selectedHtml = `
       <section class="shelter-card" aria-label="${escapeHtml(selected.name)}">
         <div class="shelter-card-head">
@@ -4249,7 +4249,7 @@ function renderSheltersPanel() {
         <div class="shelter-coords-row">
           <span class="shelter-coords-code">${escapeHtml(coordsText)}</span>
           <button type="button" class="btn-secondary" data-action="copy-shelter-coords" data-coords="${escapeHtml(coordsText)}" style="padding:4px 9px;font-size:11.5px;">Copy Coords</button>
-          <a class="btn-secondary" href="${escapeHtml(dirUrl)}" target="_blank" rel="noopener noreferrer" style="padding:4px 9px;font-size:11.5px;text-decoration:none;">Directions ↗</a>
+          <a class="btn-secondary" href="${escapeHtml(googleMapUrl)}" target="_blank" rel="noopener noreferrer" title="Google Maps (Satellite)" aria-label="Open ${escapeHtml(selected.name)} in Google Maps (Satellite)" style="padding:4px 9px;font-size:11.5px;text-decoration:none;">Google Maps ↗</a>
         </div>
         ${
           selected.countyFips
