@@ -4223,7 +4223,6 @@ function renderSheltersPanel() {
 
   const data = state.sheltersData;
   const allShelters = data?.shelters || [];
-  const radioCh = data?.radioChannel || EMERGENCY_RADIO_CHANNEL;
   const activeZoneId = state.selectedEwaicZoneId;
   const activeZoneCfg = activeZoneId ? AVALANCHE_ZONE_BY_ID[activeZoneId] : null;
   const filtered = activeZoneId ? getSheltersForZone(allShelters, activeZoneId) : allShelters;
@@ -4235,17 +4234,17 @@ function renderSheltersPanel() {
   if (selected) {
     const coordsText = `${selected.lat.toFixed(5)}, ${selected.lon.toFixed(5)}`;
     const googleMapUrl = `https://www.google.com/maps?q=${encodeURIComponent(`${selected.lat},${selected.lon}`)}&t=k&z=16`;
+    const notesText = typeof selected.notes === 'string' ? selected.notes.trim() : '';
     selectedHtml = `
       <section class="shelter-card" aria-label="${escapeHtml(selected.name)}">
         <div class="shelter-card-head">
           <span class="shelter-zone-pill">${escapeHtml(selected.zoneName || 'Eastern Wyoming')}</span>
-          <span class="radio-badge">Emergency Radio Ch ${escapeHtml(selected.radioChannel || radioCh)}</span>
         </div>
         <h3>${escapeHtml(selected.name)}</h3>
         <p class="shelter-meta">
           <strong>${escapeHtml(selected.county)}</strong>${selected.trail ? ` · Snowmobile Trail ${escapeHtml(selected.trail)}` : ''}
         </p>
-        ${selected.notes ? `<p class="shelter-meta">${escapeHtml(selected.notes)}</p>` : ''}
+        ${notesText ? `<p class="shelter-meta">${escapeHtml(notesText)}</p>` : ''}
         <div class="shelter-coords-row">
           <span class="shelter-coords-code">${escapeHtml(coordsText)}</span>
           <button type="button" class="btn-secondary" data-action="copy-shelter-coords" data-coords="${escapeHtml(coordsText)}" style="padding:4px 9px;font-size:11.5px;">Copy Coords</button>
@@ -4265,9 +4264,8 @@ function renderSheltersPanel() {
   const filterBarHtml = activeZoneCfg
     ? `<div class="safety-filter-bar">
         <span>Showing <strong>${filtered.length}</strong> ${filtered.length === 1 ? 'shelter' : 'shelters'} in <strong>${escapeHtml(activeZoneCfg.name)}</strong></span>
-        <span class="radio-badge">Radio Ch ${escapeHtml(radioCh)}</span>
       </div>`
-    : `<div class="safety-filter-bar"><span>All <strong>${allShelters.length}</strong> verified backcountry safety shelters</span><span class="radio-badge">Radio Ch ${escapeHtml(radioCh)}</span></div>`;
+    : `<div class="safety-filter-bar"><span>All <strong>${allShelters.length}</strong> verified backcountry safety shelters</span></div>`;
 
   const listHtml = filtered
     .map(
