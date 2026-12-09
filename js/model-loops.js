@@ -713,11 +713,10 @@ export function createModelLoopsController({ map, uiRoot, dialogEl, onStatusChan
     const iso = m.cycleIso || m.generatedAt;
     const stampMs = Date.parse(m.generatedAt || m.cycleIso || '');
     if (iso) {
-      const hh = pad2(new Date(iso).getUTCHours());
-      const day = fmtTz(iso, { weekday: 'short' });
+      const runMt = fmtTz(iso, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
       const ageH = Math.max(0, (Date.now() - stampMs) / 3600000);
       const age = ageH < 1 ? '<1h old' : `${Math.round(ageH)}h old`;
-      parts.push(`<span class="ml-run">${esc(hh)}Z ${esc(day)} run · ${esc(age)}</span>`);
+      parts.push(`<span class="ml-run">${esc(runMt)} MT run · ${esc(age)}</span>`);
     }
     if (m.isSample) {
       parts.push('<span class="ml-pill ml-pill-info">Sample Preview Data — awaiting live HRRR feed</span>');

@@ -53,38 +53,91 @@
        ======================================================================= -->
   <main class="page-shell">
     <section class="weather-module" aria-label="Interactive NWS Weather Forecast Map">
-      <!-- Dark Espresso Banner matching ewyoavalanche.org -->
+      <!-- Dark Espresso Banner: Forecast Zones navigation -->
       <div class="module-banner">
         <div class="module-banner-left">
-          <h2 class="module-banner-title">Weather Forecasts</h2>
+          <h2 class="module-banner-title">Forecast Zones</h2>
         </div>
-        <div class="mode-switch" role="group" aria-label="Weather view">
-          <button type="button" class="mode-btn active" id="modeNws" aria-pressed="true">NWS Forecasts</button>
-          <button type="button" class="mode-btn" id="modeModels" aria-pressed="false">Forecast Loops</button>
-        </div>
-      </div>
-
-      <!-- Interactive Forecast Zone Selector Bar (replaces the 5 text hyperlinks) -->
-      <div class="zone-strip" role="region" aria-label="Forecast Zone Coverages">
-        <span class="zone-strip-label">Forecast Zones</span>
-        <div class="zone-chip-group" id="zoneChips">
+        <div class="zone-chip-group zone-chip-group-dark" id="zoneChips" role="region" aria-label="Forecast Zone Coverages">
           <button type="button" class="zone-chip zone-chip-reset" id="btnAllZones" title="Zoom to all Eastern Wyoming forecast zones">
             All Zones
           </button>
           <span class="zone-divider" aria-hidden="true"></span>
-          <!-- Populated dynamically from config.js with live NWS alert badges -->
+          <!-- Populated dynamically from config.js (AVALANCHE_ZONES) with live danger dots & NWS alert badges -->
         </div>
+      </div>
+
+      <!-- Second Strip: Grouped Feature Pills (CONDITIONS | WEATHER) -->
+      <div class="feature-strip" role="region" aria-label="Map and forecast layers">
+        <div class="feature-group" role="group" aria-label="Conditions">
+          <span class="feature-group-label">Conditions</span>
+          <button type="button" class="feature-pill" id="toggleAvalanche" aria-pressed="false">
+            <span class="fp-dot" aria-hidden="true"></span>
+            <span>Avalanche</span>
+          </button>
+          <button type="button" class="feature-pill" id="toggleSnotel" aria-pressed="false">
+            <span class="fp-dot" aria-hidden="true"></span>
+            <span>SNOTEL</span>
+          </button>
+          <button type="button" class="feature-pill" id="toggleWebcams" aria-pressed="false">
+            <span class="fp-dot" aria-hidden="true"></span>
+            <span>Webcams</span>
+          </button>
+        </div>
+        <span class="feature-group-divider" aria-hidden="true"></span>
+        <div class="feature-group" role="group" aria-label="Weather">
+          <span class="feature-group-label">Weather</span>
+          <button type="button" class="feature-pill" id="toggleLoops" aria-pressed="false">
+            <span class="fp-dot" aria-hidden="true"></span>
+            <span>Forecast Loops</span>
+          </button>
+          <button type="button" class="feature-pill" id="togglePoint" aria-pressed="false">
+            <span class="fp-dot" aria-hidden="true"></span>
+            <span>Point Forecast</span>
+          </button>
+          <button type="button" class="feature-pill" id="toggleZone" aria-pressed="false">
+            <span class="fp-dot" aria-hidden="true"></span>
+            <span>Zone Forecast</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Avalanche Danger Scale Legend (visible when Avalanche overlay is ON) -->
+      <div class="avalanche-legend" id="avalancheLegend" hidden role="region" aria-label="Avalanche danger scale">
+        <div class="avalanche-legend-swatches">
+          <span class="av-swatch"><i style="background:#50B848"></i>Low</span>
+          <span class="av-swatch"><i style="background:#FFF200"></i>Moderate</span>
+          <span class="av-swatch"><i style="background:#F7941E"></i>Considerable</span>
+          <span class="av-swatch"><i style="background:#ED1C24"></i>High</span>
+          <span class="av-swatch"><i style="background:#231F20"></i>Extreme</span>
+          <span class="av-swatch"><i style="background:#888888"></i>No Rating</span>
+        </div>
+        <span class="av-outline-note" id="avalancheOutlineNote" hidden>Outline-only while Forecast Loops is active</span>
+        <span class="av-legend-source">Source: Avalanche.org · EWAIC</span>
+      </div>
+
+      <!-- SNOTEL Map Label Controls (visible only when SNOTEL is ON) -->
+      <div class="snotel-bar" id="snotelBar" hidden role="region" aria-label="SNOTEL map label controls">
+        <label class="snotel-bar-field" for="snotelLabelMode">
+          <span class="snotel-bar-label">SNOTEL Labels</span>
+          <select id="snotelLabelMode" class="snotel-bar-select" aria-label="SNOTEL map marker label">
+            <option value="depth" selected>Snow Depth</option>
+            <option value="swe">SWE (Water Equiv)</option>
+            <option value="name">Site Name</option>
+          </select>
+        </label>
+        <span class="av-legend-source">Source: USDA NRCS SNOTEL</span>
       </div>
 
       <!-- Forecast Loops controls (populated by the lazy-loaded js/model-loops.js) -->
       <div class="model-bar" id="modelBar" hidden aria-label="Forecast loops"></div>
       <dialog id="modelInfoDialog" class="model-dialog" aria-label="About this forecast loop"></dialog>
 
-      <!-- Responsive Split Grid: Map (left) + Forecast Panel (right) -->
-      <div class="weather-grid">
-        <!-- LEFT COLUMN: Search + Open-Source MapLibre GL Map -->
+      <!-- Responsive Split Grid: Map (left, 100% when drawer collapsed) + Collapsible Forecast Drawer (right) -->
+      <div class="weather-grid drawer-collapsed" id="weatherGrid">
+        <!-- LEFT COLUMN: Search (Point Forecast only) + Open-Source MapLibre GL Map -->
         <div class="map-column">
-          <div class="search-bar-wrap">
+          <div class="search-bar-wrap" id="searchBarWrap" hidden>
             <label class="search-label" for="locationSearch">
               <span><strong>Where are you headed?</strong> Search a peak, pass, or town, or click the map for a point forecast.</span>
             </label>
@@ -111,7 +164,7 @@
           </div>
 
           <div class="map-stage">
-            <div id="map" role="application" aria-label="Eastern Wyoming NWS Forecast Map"></div>
+            <div id="map" role="application" aria-label="Eastern Wyoming Forecast Map"></div>
 
             <!-- Floating Map Layer Controls (3D & Zones) -->
             <div class="map-overlay-top">
@@ -135,16 +188,23 @@
           </div>
         </div>
 
-        <!-- RIGHT COLUMN: Point & Zone Forecast Panel -->
-        <aside class="forecast-column" aria-label="Weather Forecast Details">
+        <!-- RIGHT COLUMN: Collapsible Point & Zone Forecast Drawer -->
+        <aside class="forecast-column" id="forecastDrawer" aria-label="Weather Forecast Details" aria-hidden="true" hidden>
           <div class="panel-tabs" id="panelTabs" role="tablist">
-            <button type="button" class="panel-tab active" id="tabPoint" role="tab" aria-selected="true">
+            <button type="button" class="panel-tab active" id="tabPoint" role="tab" aria-selected="true" hidden>
               Point Forecast
             </button>
-            <button type="button" class="panel-tab" id="tabZone" role="tab" aria-selected="false">
-              Zone Forecast
+            <button type="button" class="panel-tab" id="tabZone" role="tab" aria-selected="false" hidden>
+              <span id="tabZoneLabel">Zone Forecast</span>
               <span class="panel-tab-badge" id="tabZoneBadge" style="display: none;"></span>
             </button>
+            <button type="button" class="panel-tab" id="tabSnotel" role="tab" aria-selected="false" hidden>
+              SNOTEL
+            </button>
+            <button type="button" class="panel-tab" id="tabWebcam" role="tab" aria-selected="false" hidden>
+              Webcam
+            </button>
+            <button type="button" class="drawer-close-btn" id="drawerCloseBtn" aria-label="Close forecast drawer" title="Close drawer">×</button>
           </div>
           <div class="panel-body" id="panelBody">
             <!-- Rendered dynamically by js/app.js -->
@@ -155,7 +215,7 @@
       <!-- Open-Source Attribution Footer -->
       <div class="module-footer">
         <span>
-          Forecasts &amp; zone boundaries: <a href="https://www.weather.gov/" target="_blank" rel="noopener">NOAA / National Weather Service</a>
+          Forecasts &amp; observations: <a href="https://avalanche.org/" target="_blank" rel="noopener">Avalanche.org / EWAIC</a> · <a href="https://www.weather.gov/" target="_blank" rel="noopener">NOAA / NWS</a> · <a href="https://wcc.sc.egov.usda.gov/" target="_blank" rel="noopener">NRCS SNOTEL</a> · <a href="https://www.wyoroad.info/" target="_blank" rel="noopener">WYDOT 511</a>
         </span>
         <span>
           Open-source renderer: <a href="https://maplibre.org/" target="_blank" rel="noopener">MapLibre GL JS</a> ·

@@ -9,6 +9,10 @@
 import {
   EWAIC_ZONES,
   ZONE_BY_ID,
+  AVALANCHE_ZONES,
+  AVALANCHE_ZONE_BY_ID,
+  AVALANCHE_DANGER_SCALE,
+  getEwaicZoneForNwsZone,
   REGION_PRESETS,
   CURATED_LOCATIONS,
   WYOMING_BOUNDS,
@@ -16,13 +20,26 @@ import {
 } from './config.js';
 import { buildEwaicMapStyle, getZoneOverlayPaint } from './map-styles.js';
 import {
+  fetchAvalancheZones,
+  findEwaicZoneAtPoint,
+  findFeatureAtPoint
+} from './avalanche-client.js';
+import {
+  fetchSnotelCatalog,
+  fetchSnotelSnapshots,
+  fetchSnotelStationDetail
+} from './snotel-client.js';
+import {
+  fetchWebcams,
+  buildWebcamGeoJson
+} from './webcams-client.js';
+import {
   fetchAllZoneGeometries,
   fetchAllZoneAlerts,
   fetchZoneForecast,
   fetchAreaForecastDiscussion,
   fetchPointForecast,
   fetchHourlyForecast,
-  findZoneForPoint,
   searchLocalSuggestions,
   searchNominatimWyoming,
   distanceFromWyomingMiles,
@@ -37,24 +54,38 @@ const params = new URLSearchParams(window.location.search);
 
 const state = {
   isEmbed: params.get('embed') === '1' || params.get('embed') === 'true',
-  mode: ['models', 'loops'].includes(params.get('mode')) ? 'models' : 'nws', // 'nws' | 'models' (Forecast Loops)
-  activePanelTab: 'point', // 'point' | 'zone'
+  features: {
+    avalanche: params.get('avalanche') === '1' || params.get('avalanche') === 'true',
+    snotel: params.get('snotel') === '1' || params.get('snotel') === 'true',
+    webcams: params.get('webcams') === '1' || params.get('webcams') === 'true',
+    loops: ['models', 'loops'].includes(params.get('mode')),
+    point: false,
+    zone: false
+  },
+  drawerOpen: false,
+  activePanelTab: 'point', // 'point' | 'zone' | 'snotel' | 'webcam'
   pointSubTab: 'summary', // 'summary' | 'hourly' | 'detailed'
   elevationTipsExpanded: false,
   zonesVisible: true,
   is3d: false,
 
-  // Loaded NWS Zone geometry & alert data
-  zoneGeo: null, // { polygons, labels, boundsByZone }
-  featureIdByZone: {}, // internal mapping for MapLibre feature-state
+  // Official Avalanche.org (EWAIC 3-zone) geometry & live danger products
+  avalancheData: null, // { geojson, byZoneId, isFallback, fetchedAt }
+  avalancheBoundsByZone: {}, // { [ewaicZoneId]: [[minLon, minLat], [maxLon, maxLat]] }
+  avalancheLabelsGeo: null, // FeatureCollection of label points for the 3 EWAIC zones
+  featureIdByEwaicZone: {}, // { [ewaicZoneId]: numeric feature.id (nacId) }
+
+  // Silently loaded NWS Zone geometry & alerts (in-memory only for sub-zone resolution & NWS API)
+  nwsZoneGeo: null, // { polygons, labels, boundsByZone }
   allZoneAlerts: { byZone: {}, all: [] },
 
   // Selection state
   hoveredFeatureId: null,
-  selectedZoneId: null,
+  selectedEwaicZoneId: null, // 'big-horns' | 'snowy-range' | 'sierra-madre'
+  selectedNwsZoneId: null, // 'WYZ008' | 'WYZ198' | 'WYZ009' | 'WYZ114' | 'WYZ112'
   selectedZoneData: null,
   zoneLoading: false,
-  zoneLoadingId: null, // zoneId of the in-flight zone forecast request
+  zoneLoadingId: null, // NWS zoneId of the in-flight zone forecast request
   zoneError: null,
   afdState: { open: false, loading: false, data: null, error: null },
 
@@ -66,6 +97,24 @@ const state = {
   pointRange: null, // { dist } when the latest requested point was outside the 10-mile guard
   hourlyLoading: false,
   hourlyError: null,
+  // SNOTEL telemetry state
+  snotelCatalog: null,
+  snotelSnapshots: null,
+  snotelLabelMode: 'depth', // 'depth' | 'swe' | 'name'
+  snotelLoadingCatalog: false,
+  selectedSnotelTriplet: null,
+  snotelDetail: null,
+  snotelDetailLoading: false,
+  snotelDetailError: null,
+  snotelRequestSeq: 0,
+
+  // Webcams state
+  webcamsData: null, // { cameras, generatedAt, isFallback }
+  webcamsLoading: false,
+  selectedCamId: null,
+  selectedViewId: null,
+  webcamCacheBust: 0,
+
   pointRequestSeq: 0,
   zoneRequestSeq: 0,
   afdRequestSeq: 0
@@ -81,8 +130,12 @@ if (state.isEmbed) {
 
 const dom = {
   mapEl: document.getElementById('map'),
+  weatherGrid: document.getElementById('weatherGrid'),
+  forecastDrawer: document.getElementById('forecastDrawer'),
+  drawerCloseBtn: document.getElementById('drawerCloseBtn'),
   zoneChips: document.getElementById('zoneChips'),
   btnAllZones: document.getElementById('btnAllZones'),
+  searchBarWrap: document.getElementById('searchBarWrap'),
   searchInput: document.getElementById('locationSearch'),
   searchClear: document.getElementById('searchClear'),
   searchDropdown: document.getElementById('searchDropdown'),
@@ -94,10 +147,21 @@ const dom = {
   mapNotice: document.getElementById('mapNoticeBanner'),
   tabPoint: document.getElementById('tabPoint'),
   tabZone: document.getElementById('tabZone'),
+  tabZoneLabel: document.getElementById('tabZoneLabel'),
   tabZoneBadge: document.getElementById('tabZoneBadge'),
+  tabSnotel: document.getElementById('tabSnotel'),
+  tabWebcam: document.getElementById('tabWebcam'),
   panelBody: document.getElementById('panelBody'),
-  modeNws: document.getElementById('modeNws'),
-  modeModels: document.getElementById('modeModels'),
+  toggleAvalanche: document.getElementById('toggleAvalanche'),
+  toggleSnotel: document.getElementById('toggleSnotel'),
+  toggleWebcams: document.getElementById('toggleWebcams'),
+  toggleLoops: document.getElementById('toggleLoops'),
+  togglePoint: document.getElementById('togglePoint'),
+  toggleZone: document.getElementById('toggleZone'),
+  avalancheLegend: document.getElementById('avalancheLegend'),
+  avalancheOutlineNote: document.getElementById('avalancheOutlineNote'),
+  snotelBar: document.getElementById('snotelBar'),
+  snotelLabelMode: document.getElementById('snotelLabelMode'),
   modelBar: document.getElementById('modelBar'),
   modelDialog: document.getElementById('modelInfoDialog')
 };
@@ -334,9 +398,60 @@ function renderPointSubtabsHtml(activeSubTab, rightMetaText = '') {
   `;
 }
 
-function zoneFeatureProps(zoneId) {
-  const feat = state.zoneGeo?.polygons.features.find((f) => f.properties.zoneId === zoneId);
+function zoneFeatureProps(nwsZoneId) {
+  const feat = state.nwsZoneGeo?.polygons.features.find((f) => f.properties.zoneId === nwsZoneId);
   return feat ? feat.properties : null;
+}
+
+function computeGeometryBounds(geometry) {
+  let minLon = Infinity;
+  let maxLon = -Infinity;
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  const walk = (coords) => {
+    if (!Array.isArray(coords) || !coords.length) return;
+    if (typeof coords[0] === 'number' && typeof coords[1] === 'number') {
+      if (coords[0] < minLon) minLon = coords[0];
+      if (coords[0] > maxLon) maxLon = coords[0];
+      if (coords[1] < minLat) minLat = coords[1];
+      if (coords[1] > maxLat) maxLat = coords[1];
+    } else {
+      for (const c of coords) walk(c);
+    }
+  };
+  walk(geometry?.coordinates);
+  if (!Number.isFinite(minLon)) return null;
+  return {
+    bounds: [
+      [minLon, minLat],
+      [maxLon, maxLat]
+    ],
+    center: [(minLon + maxLon) / 2, (minLat + maxLat) / 2]
+  };
+}
+
+function indexAvalancheGeo(avData) {
+  state.avalancheBoundsByZone = {};
+  state.featureIdByEwaicZone = {};
+  const labelFeatures = [];
+  for (const feat of avData?.geojson?.features || []) {
+    const zId = feat.properties?.ewaicZoneId;
+    if (!zId) continue;
+    state.featureIdByEwaicZone[zId] = feat.id;
+    const geomBox = computeGeometryBounds(feat.geometry);
+    if (geomBox) {
+      state.avalancheBoundsByZone[zId] = geomBox.bounds;
+      labelFeatures.push({
+        type: 'Feature',
+        properties: {
+          ewaicZoneId: zId,
+          shortLabel: feat.properties.shortName || feat.properties.name || zId
+        },
+        geometry: { type: 'Point', coordinates: geomBox.center }
+      });
+    }
+  }
+  state.avalancheLabelsGeo = { type: 'FeatureCollection', features: labelFeatures };
 }
 
 /* ---- Temporary on-map notice (auto-dismisses) ---- */
@@ -405,6 +520,22 @@ function createJackalopePinElement() {
   return el;
 }
 
+function syncPointMarkerVisibility() {
+  const show = Boolean(state.features.point);
+  if (dom.searchBarWrap) dom.searchBarWrap.hidden = !show;
+  if (!show) {
+    dom.searchDropdown?.classList.remove('open');
+    dom.searchInput?.setAttribute('aria-expanded', 'false');
+  }
+  if (pinMarker) {
+    pinMarker.getElement().style.display = show ? '' : 'none';
+  }
+  dom.pinHint.classList.toggle('visible', Boolean(show && state.pinCoords));
+  if (map) {
+    map.getCanvas().style.cursor = show ? 'crosshair' : '';
+  }
+}
+
 function placeOrMovePin(lat, lon) {
   state.pinCoords = { lat, lon };
   modelCtl?.sampleAt({ lng: lon, lat });
@@ -425,7 +556,7 @@ function placeOrMovePin(lat, lon) {
   } else {
     pinMarker.setLngLat([lon, lat]);
   }
-  dom.pinHint.classList.add('visible');
+  syncPointMarkerVisibility();
 }
 
 const ZONE_LAYER_IDS = ['ewa-zones-fill', 'ewa-zones-casing', 'ewa-zones-outline', 'ewa-zones-label'];
@@ -436,54 +567,147 @@ function upsertGeoJsonSource(id, data) {
   else map.addSource(id, { type: 'geojson', data });
 }
 
+function getZoneLayerPaints() {
+  if (!state.features.avalanche) {
+    return {
+      fill: { 'fill-color': '#F26511', 'fill-opacity': 0 },
+      casing: {
+        'line-color': 'rgba(255, 255, 255, 0.85)',
+        'line-width': [
+          'case',
+          ['boolean', ['feature-state', 'selected'], false],
+          5.5,
+          ['boolean', ['feature-state', 'hover'], false],
+          4.6,
+          3.8
+        ]
+      },
+      outline: {
+        'line-color': ['case', ['boolean', ['feature-state', 'selected'], false], '#22130B', '#F26511'],
+        'line-width': [
+          'case',
+          ['boolean', ['feature-state', 'selected'], false],
+          3.2,
+          ['boolean', ['feature-state', 'hover'], false],
+          2.7,
+          2.0
+        ]
+      }
+    };
+  }
+
+  if (state.features.loops) {
+    // Avalanche ON + Forecast Loops ON -> outline-only using official NAC dangerColor so weather colors stay undistorted
+    return {
+      fill: {
+        'fill-color': ['coalesce', ['get', 'dangerColor'], '#888888'],
+        'fill-opacity': 0
+      },
+      casing: {
+        'line-color': 'rgba(255, 255, 255, 0.92)',
+        'line-width': [
+          'case',
+          ['boolean', ['feature-state', 'selected'], false],
+          6.6,
+          ['boolean', ['feature-state', 'hover'], false],
+          5.4,
+          4.8
+        ]
+      },
+      outline: {
+        'line-color': [
+          'case',
+          ['boolean', ['get', 'warningActive'], false],
+          '#ED1C24',
+          ['coalesce', ['get', 'dangerColor'], '#888888']
+        ],
+        'line-width': [
+          'case',
+          ['boolean', ['feature-state', 'selected'], false],
+          4.2,
+          ['boolean', ['feature-state', 'hover'], false],
+          3.2,
+          2.8
+        ]
+      }
+    };
+  }
+
+  // Avalanche ON + Forecast Loops OFF -> official NAC danger fill + crisp halo & outline
+  return {
+    fill: {
+      'fill-color': ['coalesce', ['get', 'dangerColor'], '#888888'],
+      'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.52, 0.4]
+    },
+    casing: {
+      'line-color': 'rgba(255, 255, 255, 0.9)',
+      'line-width': [
+        'case',
+        ['boolean', ['feature-state', 'selected'], false],
+        6.0,
+        ['boolean', ['feature-state', 'hover'], false],
+        4.8,
+        3.8
+      ]
+    },
+    outline: {
+      'line-color': [
+        'case',
+        ['boolean', ['feature-state', 'selected'], false],
+        '#22130B',
+        ['boolean', ['get', 'warningActive'], false],
+        '#ED1C24',
+        ['coalesce', ['get', 'dangerColor'], '#666666']
+      ],
+      'line-width': [
+        'case',
+        ['boolean', ['feature-state', 'selected'], false],
+        3.4,
+        ['boolean', ['feature-state', 'hover'], false],
+        2.8,
+        2.2
+      ]
+    }
+  };
+}
+
+function applyZoneLayerPaint() {
+  if (!map) return;
+  const paints = getZoneLayerPaints();
+  if (map.getLayer('ewa-zones-fill')) {
+    map.setPaintProperty('ewa-zones-fill', 'fill-color', paints.fill['fill-color']);
+    map.setPaintProperty('ewa-zones-fill', 'fill-opacity', paints.fill['fill-opacity']);
+  }
+  if (map.getLayer('ewa-zones-casing')) {
+    map.setPaintProperty('ewa-zones-casing', 'line-color', paints.casing['line-color']);
+    map.setPaintProperty('ewa-zones-casing', 'line-width', paints.casing['line-width']);
+  }
+  if (map.getLayer('ewa-zones-outline')) {
+    map.setPaintProperty('ewa-zones-outline', 'line-color', paints.outline['line-color']);
+    map.setPaintProperty('ewa-zones-outline', 'line-width', paints.outline['line-width']);
+  }
+}
+
 function addOrRefreshZoneLayers() {
-  if (!map || !state.zoneGeo) return;
-  const paint = getZoneOverlayPaint();
+  if (!map || !state.avalancheData?.geojson) return;
+  const basePaint = getZoneOverlayPaint();
+  const paints = getZoneLayerPaints();
   const visibility = state.zonesVisible ? 'visible' : 'none';
   const lineLayout = { visibility, 'line-join': 'round', 'line-cap': 'round' };
 
-  upsertGeoJsonSource('ewa-zones', state.zoneGeo.polygons);
-  upsertGeoJsonSource('ewa-zone-labels', state.zoneGeo.labels);
+  upsertGeoJsonSource('ewa-zones', state.avalancheData.geojson);
+  upsertGeoJsonSource('ewa-zone-labels', state.avalancheLabelsGeo || { type: 'FeatureCollection', features: [] });
 
   // Insert zone layers underneath place labels so city/peak names stay sharp.
-  // Keep ewa-zones-fill at opacity 0 so hit-testing and model-loops beforeId() stay intact with zero interior tinting.
+  // Keep ewa-zones-fill always present so hit-testing and model-loops beforeId() stay intact.
   const beforeLayerId = map.getLayer('water-name') ? 'water-name' : undefined;
   const addOnce = (layer, before) => {
     if (!map.getLayer(layer.id)) map.addLayer(layer, before);
   };
 
-  const fillPaint = { 'fill-color': '#F26511', 'fill-opacity': 0 };
-  const casingPaint = {
-    'line-color': 'rgba(255, 255, 255, 0.85)',
-    'line-width': [
-      'case',
-      ['boolean', ['feature-state', 'selected'], false],
-      5.5,
-      ['boolean', ['feature-state', 'hover'], false],
-      4.6,
-      3.8
-    ]
-  };
-  const outlinePaint = {
-    'line-color': [
-      'case',
-      ['boolean', ['feature-state', 'selected'], false],
-      '#22130B',
-      '#F26511'
-    ],
-    'line-width': [
-      'case',
-      ['boolean', ['feature-state', 'selected'], false],
-      3.2,
-      ['boolean', ['feature-state', 'hover'], false],
-      2.7,
-      2.0
-    ]
-  };
-
-  addOnce({ id: 'ewa-zones-fill', type: 'fill', source: 'ewa-zones', layout: { visibility }, paint: fillPaint }, beforeLayerId);
-  addOnce({ id: 'ewa-zones-casing', type: 'line', source: 'ewa-zones', layout: lineLayout, paint: casingPaint }, beforeLayerId);
-  addOnce({ id: 'ewa-zones-outline', type: 'line', source: 'ewa-zones', layout: lineLayout, paint: outlinePaint }, beforeLayerId);
+  addOnce({ id: 'ewa-zones-fill', type: 'fill', source: 'ewa-zones', layout: { visibility }, paint: paints.fill }, beforeLayerId);
+  addOnce({ id: 'ewa-zones-casing', type: 'line', source: 'ewa-zones', layout: lineLayout, paint: paints.casing }, beforeLayerId);
+  addOnce({ id: 'ewa-zones-outline', type: 'line', source: 'ewa-zones', layout: lineLayout, paint: paints.outline }, beforeLayerId);
   addOnce({
     id: 'ewa-zones-label',
     type: 'symbol',
@@ -498,18 +722,19 @@ function addOrRefreshZoneLayers() {
       'text-padding': 4
     },
     paint: {
-      ...paint.label,
+      ...basePaint.label,
       'text-opacity': ['interpolate', ['linear'], ['zoom'], 6, 0.95, 11.5, 0.72, 13, 0.35]
     }
   });
 
+  applyZoneLayerPaint();
   syncSelectedZoneFeatureState();
 }
 
 function syncSelectedZoneFeatureState() {
   if (!map || !map.getSource('ewa-zones')) return;
-  for (const [zId, fId] of Object.entries(state.featureIdByZone)) {
-    map.setFeatureState({ source: 'ewa-zones', id: fId }, { selected: zId === state.selectedZoneId });
+  for (const [zId, fId] of Object.entries(state.featureIdByEwaicZone)) {
+    map.setFeatureState({ source: 'ewa-zones', id: fId }, { selected: zId === state.selectedEwaicZoneId });
   }
 }
 
@@ -529,6 +754,199 @@ function setZonesVisibility(visible) {
   }
 }
 
+/* ---- SNOTEL & Webcams MapLibre Layers ---- */
+
+const SNOTEL_LAYER_IDS = ['ewa-snotel-circles', 'ewa-snotel-labels'];
+const WEBCAM_LAYER_IDS = ['ewa-webcams-fov-fill', 'ewa-webcams-fov-rays', 'ewa-webcams-markers', 'ewa-webcams-labels'];
+
+function buildSnotelGeoJson() {
+  const list = Array.isArray(state.snotelCatalog) ? state.snotelCatalog : [];
+  const snaps = state.snotelSnapshots || {};
+  const mode = state.snotelLabelMode || 'depth';
+  return {
+    type: 'FeatureCollection',
+    features: list
+      .filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lon))
+      .map((s) => {
+        const snap = snaps[s.triplet];
+        const depthLabel = snap && snap.snowDepthIn != null ? `${Math.round(snap.snowDepthIn)}"` : '';
+        const sweLabel = snap && snap.sweIn != null ? `${snap.sweIn.toFixed(1)}"` : '';
+        const labelText = mode === 'name' ? s.name || '' : mode === 'swe' ? sweLabel : depthLabel;
+        return {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
+          properties: {
+            triplet: s.triplet,
+            name: s.name,
+            elevationFt: s.elevationFt ?? null,
+            zoneId: s.zoneId || '',
+            depthLabel,
+            sweLabel,
+            labelText,
+            isSelected: s.triplet === state.selectedSnotelTriplet
+          }
+        };
+      })
+  };
+}
+
+function addOrRefreshSnotelLayers() {
+  if (!map || !map.isStyleLoaded() || !state.snotelCatalog) return;
+  const visibility = state.features.snotel ? 'visible' : 'none';
+  const isNameMode = state.snotelLabelMode === 'name';
+  upsertGeoJsonSource('ewa-snotel', buildSnotelGeoJson());
+
+  if (!map.getLayer('ewa-snotel-circles')) {
+    map.addLayer({
+      id: 'ewa-snotel-circles',
+      type: 'circle',
+      source: 'ewa-snotel',
+      layout: { visibility },
+      paint: {
+        'circle-radius': ['case', ['boolean', ['get', 'isSelected'], false], 8.5, 6],
+        'circle-color': ['case', ['boolean', ['get', 'isSelected'], false], '#F26511', '#0E7490'],
+        'circle-stroke-color': '#FFFFFF',
+        'circle-stroke-width': ['case', ['boolean', ['get', 'isSelected'], false], 2.5, 1.8]
+      }
+    });
+  } else {
+    map.setLayoutProperty('ewa-snotel-circles', 'visibility', visibility);
+  }
+
+  if (!map.getLayer('ewa-snotel-labels')) {
+    map.addLayer({
+      id: 'ewa-snotel-labels',
+      type: 'symbol',
+      source: 'ewa-snotel',
+      layout: {
+        visibility,
+        'text-field': ['get', 'labelText'],
+        'text-font': ['Noto Sans Bold'],
+        'text-size': isNameMode ? 10.5 : 11,
+        'text-offset': isNameMode ? [0, 1.3] : [0, -1.25],
+        'text-allow-overlap': !isNameMode,
+        'text-ignore-placement': false,
+        'text-padding': isNameMode ? 3 : 1,
+        'text-max-width': 10
+      },
+      paint: {
+        'text-color': '#22130B',
+        'text-halo-color': '#FFFFFF',
+        'text-halo-width': 1.8
+      }
+    });
+  } else {
+    map.setLayoutProperty('ewa-snotel-labels', 'visibility', visibility);
+    map.setLayoutProperty('ewa-snotel-labels', 'text-size', isNameMode ? 10.5 : 11);
+    map.setLayoutProperty('ewa-snotel-labels', 'text-offset', isNameMode ? [0, 1.3] : [0, -1.25]);
+    map.setLayoutProperty('ewa-snotel-labels', 'text-allow-overlap', !isNameMode);
+    map.setLayoutProperty('ewa-snotel-labels', 'text-padding', isNameMode ? 3 : 1);
+  }
+}
+
+function setSnotelLayersVisibility(visible) {
+  if (!map) return;
+  const vis = visible ? 'visible' : 'none';
+  for (const id of SNOTEL_LAYER_IDS) {
+    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis);
+  }
+}
+
+function addOrRefreshWebcamLayers() {
+  if (!map || !map.isStyleLoaded() || !state.webcamsData?.cameras) return;
+  const visibility = state.features.webcams ? 'visible' : 'none';
+  const geo = buildWebcamGeoJson(state.webcamsData.cameras, state.selectedCamId, state.selectedViewId);
+
+  upsertGeoJsonSource('ewa-webcams-fov', geo.fovPolygons);
+  upsertGeoJsonSource('ewa-webcams-rays', geo.fovRays);
+  upsertGeoJsonSource('ewa-webcams-points', geo.points);
+
+  if (!map.getLayer('ewa-webcams-fov-fill')) {
+    map.addLayer({
+      id: 'ewa-webcams-fov-fill',
+      type: 'fill',
+      source: 'ewa-webcams-fov',
+      layout: { visibility },
+      paint: {
+        'fill-color': [
+          'case',
+          ['boolean', ['get', 'isActiveView'], false],
+          'rgba(242, 101, 17, 0.28)',
+          'rgba(44, 82, 130, 0.16)'
+        ]
+      }
+    });
+  } else {
+    map.setLayoutProperty('ewa-webcams-fov-fill', 'visibility', visibility);
+  }
+
+  if (!map.getLayer('ewa-webcams-fov-rays')) {
+    map.addLayer({
+      id: 'ewa-webcams-fov-rays',
+      type: 'line',
+      source: 'ewa-webcams-rays',
+      layout: { visibility, 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': ['case', ['boolean', ['get', 'isActiveView'], false], '#F26511', '#2C5282'],
+        'line-width': ['case', ['boolean', ['get', 'isActiveView'], false], 2.4, 1.3],
+        'line-opacity': ['case', ['boolean', ['get', 'isActiveView'], false], 0.95, 0.7]
+      }
+    });
+  } else {
+    map.setLayoutProperty('ewa-webcams-fov-rays', 'visibility', visibility);
+  }
+
+  if (!map.getLayer('ewa-webcams-markers')) {
+    map.addLayer({
+      id: 'ewa-webcams-markers',
+      type: 'circle',
+      source: 'ewa-webcams-points',
+      layout: { visibility },
+      paint: {
+        'circle-radius': ['case', ['boolean', ['get', 'isSelectedCam'], false], 8.5, 6.5],
+        'circle-color': ['case', ['boolean', ['get', 'isSelectedCam'], false], '#F26511', '#22130B'],
+        'circle-stroke-color': '#FFFFFF',
+        'circle-stroke-width': ['case', ['boolean', ['get', 'isSelectedCam'], false], 2.5, 2.0]
+      }
+    });
+  } else {
+    map.setLayoutProperty('ewa-webcams-markers', 'visibility', visibility);
+  }
+
+  if (!map.getLayer('ewa-webcams-labels')) {
+    map.addLayer({
+      id: 'ewa-webcams-labels',
+      type: 'symbol',
+      source: 'ewa-webcams-points',
+      minzoom: 8.5,
+      layout: {
+        visibility,
+        'text-field': ['get', 'name'],
+        'text-font': ['Noto Sans Bold'],
+        'text-size': 10.5,
+        'text-offset': [0, 1.35],
+        'text-allow-overlap': false,
+        'text-padding': 3
+      },
+      paint: {
+        'text-color': '#22130B',
+        'text-halo-color': '#FFFFFF',
+        'text-halo-width': 1.8
+      }
+    });
+  } else {
+    map.setLayoutProperty('ewa-webcams-labels', 'visibility', visibility);
+  }
+}
+
+function setWebcamLayersVisibility(visible) {
+  if (!map) return;
+  const vis = visible ? 'visible' : 'none';
+  for (const id of WEBCAM_LAYER_IDS) {
+    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis);
+  }
+}
+
 /* ============================================================================
  * Map Interaction Handlers
  * ========================================================================== */
@@ -536,14 +954,60 @@ function setZonesVisibility(visible) {
 function bindMapHandlers() {
   map.on('style.load', () => {
     addOrRefreshZoneLayers();
+    addOrRefreshSnotelLayers();
+    addOrRefreshWebcamLayers();
     apply3dTerrainState();
-    map.getCanvas().style.cursor = 'crosshair';
+    map.getCanvas().style.cursor = state.features.point ? 'crosshair' : '';
   });
+
+  // SNOTEL hover pointer & tooltip
+  map.on('mousemove', 'ewa-snotel-circles', (e) => {
+    if (!state.features.snotel || !e.features?.length) return;
+    const p = e.features[0].properties || {};
+    map.getCanvas().style.cursor = 'pointer';
+    const depth = p.depthLabel ? ` · Snow ${escapeHtml(p.depthLabel)}` : '';
+    const elev = p.elevationFt ? ` · ${Number(p.elevationFt).toLocaleString()} ft` : '';
+    dom.mapHoverBanner.innerHTML = `<strong>SNOTEL: ${escapeHtml(p.name || 'Station')}</strong>${depth}${elev}`;
+    dom.mapHoverBanner.classList.add('visible');
+  });
+  map.on('mouseleave', 'ewa-snotel-circles', () => {
+    map.getCanvas().style.cursor = state.features.point ? 'crosshair' : '';
+    dom.mapHoverBanner.classList.remove('visible');
+  });
+
+  // Webcam marker & FOV cone hover pointer & tooltip
+  const onWebcamHover = (e) => {
+    if (!state.features.webcams || !e.features?.length) return;
+    const p = e.features[0].properties || {};
+    map.getCanvas().style.cursor = 'pointer';
+    const viewSuffix = p.label ? ` · ${escapeHtml(p.label)}` : '';
+    dom.mapHoverBanner.innerHTML = `<strong>Webcam: ${escapeHtml(p.name || 'Camera')}</strong>${viewSuffix}`;
+    dom.mapHoverBanner.classList.add('visible');
+  };
+  const onWebcamLeave = () => {
+    map.getCanvas().style.cursor = state.features.point ? 'crosshair' : '';
+    dom.mapHoverBanner.classList.remove('visible');
+  };
+  map.on('mousemove', 'ewa-webcams-markers', onWebcamHover);
+  map.on('mouseleave', 'ewa-webcams-markers', onWebcamLeave);
+  map.on('mousemove', 'ewa-webcams-fov-fill', onWebcamHover);
+  map.on('mouseleave', 'ewa-webcams-fov-fill', onWebcamLeave);
 
   map.on('mousemove', 'ewa-zones-fill', (e) => {
     if (!e.features || !e.features.length) return;
     const feat = e.features[0];
-    map.getCanvas().style.cursor = 'crosshair';
+    // Don't override pointer/tooltip if hovering a SNOTEL or Webcam feature on top
+    const topLayers = [
+      ...(state.features.snotel ? ['ewa-snotel-circles'] : []),
+      ...(state.features.webcams ? ['ewa-webcams-markers', 'ewa-webcams-fov-fill'] : [])
+    ].filter((id) => map.getLayer(id));
+    if (topLayers.length && map.queryRenderedFeatures(e.point, { layers: topLayers }).length) return;
+
+    map.getCanvas().style.cursor = state.features.point
+      ? 'crosshair'
+      : state.features.avalanche || state.features.zone
+        ? 'pointer'
+        : '';
 
     if (state.hoveredFeatureId !== null && state.hoveredFeatureId !== feat.id) {
       map.setFeatureState({ source: 'ewa-zones', id: state.hoveredFeatureId }, { hover: false });
@@ -551,12 +1015,19 @@ function bindMapHandlers() {
     state.hoveredFeatureId = feat.id;
     map.setFeatureState({ source: 'ewa-zones', id: feat.id }, { hover: true });
 
-    dom.mapHoverBanner.innerHTML = `<strong>${escapeHtml(feat.properties.label)}</strong> — Click for Point Forecast`;
+    const zoneName = feat.properties?.name || feat.properties?.shortName || 'Forecast Zone';
+    const dangerSuffix = state.features.avalanche && feat.properties?.dangerLabel ? ` · ${escapeHtml(feat.properties.dangerLabel)}` : '';
+    let actionHint = '';
+    if (state.features.point) actionHint = ' — Click for Point Forecast';
+    else if (state.features.avalanche && state.features.zone) actionHint = ' — Click for Avalanche & Zone Forecast';
+    else if (state.features.avalanche) actionHint = ' — Click for Avalanche Conditions';
+    else if (state.features.zone) actionHint = ' — Click for Zone Forecast';
+    dom.mapHoverBanner.innerHTML = `<strong>${escapeHtml(zoneName)}</strong>${dangerSuffix}${actionHint}`;
     dom.mapHoverBanner.classList.add('visible');
   });
 
   map.on('mouseleave', 'ewa-zones-fill', () => {
-    map.getCanvas().style.cursor = 'crosshair';
+    map.getCanvas().style.cursor = state.features.point ? 'crosshair' : '';
     if (state.hoveredFeatureId !== null && map.getSource('ewa-zones')) {
       map.setFeatureState({ source: 'ewa-zones', id: state.hoveredFeatureId }, { hover: false });
     }
@@ -564,15 +1035,359 @@ function bindMapHandlers() {
     dom.mapHoverBanner.classList.remove('visible');
   });
 
-  // Clicking anywhere on the map drops the jackalope marker and loads a Point Forecast
-  map.on('click', (e) => selectPoint(e.lngLat.lat, e.lngLat.lng, { fly: false }));
+  // Map click priority:
+  // 1. SNOTEL markers (when snotel ON)
+  // 2. Webcam markers / FOV cones (when webcams ON)
+  // 3. Jackalope Point Forecast (when point ON)
+  // 4. Zone / Avalanche polygons (when avalanche || zone ON)
+  map.on('click', (e) => {
+    if (state.features.snotel) {
+      const snotelLayers = SNOTEL_LAYER_IDS.filter((id) => map.getLayer(id));
+      const snotelHits = snotelLayers.length ? map.queryRenderedFeatures(e.point, { layers: snotelLayers }) : [];
+      if (snotelHits.length && snotelHits[0].properties?.triplet) {
+        selectSnotelStation(snotelHits[0].properties.triplet, { fly: false });
+        return;
+      }
+    }
+
+    if (state.features.webcams) {
+      if (map.getLayer('ewa-webcams-markers')) {
+        const markerHits = map.queryRenderedFeatures(e.point, { layers: ['ewa-webcams-markers'] });
+        if (markerHits.length && markerHits[0].properties?.camId) {
+          selectWebcam(markerHits[0].properties.camId, null, { fly: false });
+          return;
+        }
+      }
+      if (map.getLayer('ewa-webcams-fov-fill')) {
+        const fovHits = map.queryRenderedFeatures(e.point, { layers: ['ewa-webcams-fov-fill'] });
+        if (fovHits.length && fovHits[0].properties?.camId) {
+          selectWebcam(fovHits[0].properties.camId, fovHits[0].properties.viewId || null, { fly: false });
+          return;
+        }
+      }
+    }
+
+    if (state.features.point) {
+      selectPoint(e.lngLat.lat, e.lngLat.lng, { fly: false });
+      return;
+    }
+
+    if (state.features.avalanche || state.features.zone) {
+      const clickedEwaicId = state.avalancheData?.geojson
+        ? findEwaicZoneAtPoint(e.lngLat.lng, e.lngLat.lat, state.avalancheData.geojson)
+        : null;
+      if (clickedEwaicId) {
+        const clickedNwsId = state.nwsZoneGeo?.polygons
+          ? findFeatureAtPoint(e.lngLat.lng, e.lngLat.lat, state.nwsZoneGeo.polygons, 'zoneId')
+          : null;
+        selectEwaicZone(clickedEwaicId, { nwsZoneId: clickedNwsId, fly: false });
+      }
+    }
+  });
 }
 
 if (map) bindMapHandlers();
 
 /* ============================================================================
- * Core Actions: Select Point / Select Zone / Toggle 3D
+ * Portal Toggles, Collapsible Drawer & Core Actions
  * ========================================================================== */
+
+let mapResizeTimer = 0;
+let notifyEmbedHeight = () => {};
+
+function resizeMapSmooth() {
+  if (!map) return;
+  requestAnimationFrame(() => {
+    map.resize();
+    notifyEmbedHeight();
+  });
+  clearTimeout(mapResizeTimer);
+  mapResizeTimer = setTimeout(() => {
+    map.resize();
+    notifyEmbedHeight();
+  }, 220);
+}
+
+function syncHeaderToggles() {
+  const setToggle = (el, on) => {
+    if (!el) return;
+    el.classList.toggle('active', on);
+    el.setAttribute('aria-pressed', String(on));
+  };
+  setToggle(dom.toggleAvalanche, state.features.avalanche);
+  setToggle(dom.toggleSnotel, state.features.snotel);
+  setToggle(dom.toggleWebcams, state.features.webcams);
+  setToggle(dom.toggleLoops, state.features.loops);
+  setToggle(dom.togglePoint, state.features.point);
+  setToggle(dom.toggleZone, state.features.zone);
+}
+
+function syncDrawerTabs() {
+  const showPoint = state.features.point;
+  const showZone = state.features.avalanche || state.features.zone;
+  const showSnotel = state.features.snotel;
+  const showWebcam = state.features.webcams;
+  dom.tabPoint.hidden = !showPoint;
+  dom.tabZone.hidden = !showZone;
+  if (dom.tabSnotel) dom.tabSnotel.hidden = !showSnotel;
+  if (dom.tabWebcam) dom.tabWebcam.hidden = !showWebcam;
+  if (dom.tabZoneLabel) {
+    dom.tabZoneLabel.textContent =
+      state.features.avalanche && state.features.zone
+        ? 'Zone & Avalanche'
+        : state.features.avalanche
+          ? 'Avalanche Conditions'
+          : 'Zone Forecast';
+  }
+}
+
+function pickFallbackDrawerTab() {
+  if (state.features.point) return 'point';
+  if (state.features.zone || (state.features.avalanche && state.selectedEwaicZoneId)) return 'zone';
+  if (state.features.snotel && state.selectedSnotelTriplet) return 'snotel';
+  if (state.features.webcams && state.selectedCamId) return 'webcam';
+  return null;
+}
+
+function reconcileDrawerAfterToggleOff(turnedOffTab) {
+  if (!state.drawerOpen || state.activePanelTab !== turnedOffTab) return;
+  const fallback = pickFallbackDrawerTab();
+  if (fallback) {
+    setActivePanelTab(fallback, { load: fallback === 'zone' ? state.features.zone : true });
+  } else {
+    setDrawerOpen(false);
+  }
+}
+
+function updateSnotelBar() {
+  if (dom.snotelBar) dom.snotelBar.hidden = !state.features.snotel;
+}
+
+async function setSnotelEnabled(enabled) {
+  state.features.snotel = Boolean(enabled);
+  syncHeaderToggles();
+  syncDrawerTabs();
+  updateSnotelBar();
+
+  if (state.features.snotel) {
+    if (!state.snotelCatalog && !state.snotelLoadingCatalog) {
+      state.snotelLoadingCatalog = true;
+      try {
+        const stations = await fetchSnotelCatalog();
+        state.snotelCatalog = stations;
+        if (map && map.isStyleLoaded()) addOrRefreshSnotelLayers();
+        else map?.once('load', addOrRefreshSnotelLayers);
+
+        // Fetch 3-day snapshots in background to populate snow-depth map labels
+        fetchSnotelSnapshots(stations)
+          .then((snaps) => {
+            state.snotelSnapshots = snaps;
+            if (map && map.isStyleLoaded()) addOrRefreshSnotelLayers();
+            if (state.drawerOpen && state.activePanelTab === 'snotel') renderPanel();
+          })
+          .catch(() => {});
+      } catch (err) {
+        console.warn('Failed to load SNOTEL catalog:', err);
+      } finally {
+        state.snotelLoadingCatalog = false;
+      }
+    } else {
+      if (map && map.isStyleLoaded()) addOrRefreshSnotelLayers();
+      setSnotelLayersVisibility(true);
+    }
+    if (state.selectedSnotelTriplet) {
+      openDrawer('snotel');
+    }
+  } else {
+    setSnotelLayersVisibility(false);
+    reconcileDrawerAfterToggleOff('snotel');
+  }
+  resizeMapSmooth();
+}
+
+async function setWebcamsEnabled(enabled) {
+  state.features.webcams = Boolean(enabled);
+  syncHeaderToggles();
+  syncDrawerTabs();
+
+  if (state.features.webcams) {
+    if (!state.webcamsData && !state.webcamsLoading) {
+      state.webcamsLoading = true;
+      try {
+        state.webcamsData = await fetchWebcams();
+        if (map && map.isStyleLoaded()) addOrRefreshWebcamLayers();
+        else map?.once('load', addOrRefreshWebcamLayers);
+      } catch (err) {
+        console.warn('Failed to load Webcams:', err);
+      } finally {
+        state.webcamsLoading = false;
+      }
+    } else {
+      if (map && map.isStyleLoaded()) addOrRefreshWebcamLayers();
+      setWebcamLayersVisibility(true);
+    }
+    if (state.selectedCamId) {
+      openDrawer('webcam');
+    }
+  } else {
+    setWebcamLayersVisibility(false);
+    reconcileDrawerAfterToggleOff('webcam');
+  }
+  resizeMapSmooth();
+}
+
+async function selectSnotelStation(triplet, { fly = false } = {}) {
+  if (!triplet) return;
+  const station = (state.snotelCatalog || []).find((s) => s.triplet === triplet);
+  state.selectedSnotelTriplet = triplet;
+  if (map && map.isStyleLoaded()) addOrRefreshSnotelLayers();
+
+  if (fly && map && station && Number.isFinite(station.lat) && Number.isFinite(station.lon)) {
+    map.flyTo({ center: [station.lon, station.lat], zoom: Math.max(map.getZoom(), 10.5), duration: 750 });
+  }
+
+  openDrawer('snotel');
+  await loadSnotelDetail(triplet);
+}
+
+async function loadSnotelDetail(triplet) {
+  const reqSeq = ++state.snotelRequestSeq;
+  state.snotelDetailLoading = true;
+  state.snotelDetailError = null;
+  if (state.snotelDetail?.triplet !== triplet) state.snotelDetail = null;
+  renderPanel();
+
+  try {
+    const detail = await fetchSnotelStationDetail(triplet);
+    if (reqSeq !== state.snotelRequestSeq || state.selectedSnotelTriplet !== triplet) return;
+    state.snotelDetail = detail;
+    state.snotelDetailLoading = false;
+    renderPanel();
+  } catch (err) {
+    if (reqSeq !== state.snotelRequestSeq || state.selectedSnotelTriplet !== triplet) return;
+    state.snotelDetailLoading = false;
+    state.snotelDetailError = err.message || 'Unable to load NRCS SNOTEL station telemetry.';
+    renderPanel();
+  }
+}
+
+function selectWebcam(camId, viewId = null, { fly = false } = {}) {
+  const cameras = state.webcamsData?.cameras || [];
+  const cam = cameras.find((c) => c.id === camId);
+  if (!cam) return;
+
+  const views = Array.isArray(cam.views) ? cam.views : [];
+  const chosenView =
+    (viewId && views.find((v) => v.id === viewId)) ||
+    (state.selectedCamId === camId && views.find((v) => v.id === state.selectedViewId)) ||
+    views[0] ||
+    null;
+
+  state.selectedCamId = cam.id;
+  state.selectedViewId = chosenView ? chosenView.id : null;
+  if (map && map.isStyleLoaded()) addOrRefreshWebcamLayers();
+
+  if (fly && map && Number.isFinite(cam.lat) && Number.isFinite(cam.lon)) {
+    map.flyTo({ center: [cam.lon, cam.lat], zoom: Math.max(map.getZoom(), 10.5), duration: 750 });
+  }
+
+  openDrawer('webcam');
+}
+
+function selectWebcamView(viewId) {
+  if (!state.selectedCamId || !viewId) return;
+  state.selectedViewId = viewId;
+  if (map && map.isStyleLoaded()) addOrRefreshWebcamLayers();
+  renderPanel();
+}
+
+function updateAvalancheLegend() {
+  if (dom.avalancheLegend) dom.avalancheLegend.hidden = !state.features.avalanche;
+  if (dom.avalancheOutlineNote) dom.avalancheOutlineNote.hidden = !(state.features.avalanche && state.features.loops);
+}
+
+function setAvalancheEnabled(enabled) {
+  state.features.avalanche = Boolean(enabled);
+  if (state.features.avalanche && !state.zonesVisible) {
+    setZonesVisibility(true);
+  }
+  syncHeaderToggles();
+  syncDrawerTabs();
+  updateAvalancheLegend();
+  applyZoneLayerPaint();
+
+  if (state.features.avalanche) {
+    // On All Zones, keep map full-width with shaded polygons + legend; if a specific zone is already selected, open its Avalanche card
+    if (state.selectedEwaicZoneId) {
+      openDrawer('zone', { load: state.features.zone });
+    } else if (state.drawerOpen) {
+      renderPanel();
+    }
+  } else if (state.drawerOpen && state.activePanelTab === 'zone') {
+    if (state.features.zone) renderPanel();
+    else reconcileDrawerAfterToggleOff('zone');
+  }
+  resizeMapSmooth();
+}
+
+function setPointEnabled(enabled) {
+  state.features.point = Boolean(enabled);
+  syncPointMarkerVisibility();
+  syncHeaderToggles();
+  syncDrawerTabs();
+
+  if (state.features.point) {
+    openDrawer('point');
+  } else {
+    reconcileDrawerAfterToggleOff('point');
+  }
+  resizeMapSmooth();
+}
+
+function setZoneEnabled(enabled) {
+  state.features.zone = Boolean(enabled);
+  syncHeaderToggles();
+  syncDrawerTabs();
+
+  if (state.features.zone) {
+    openDrawer('zone', { load: true });
+  } else if (state.drawerOpen && state.activePanelTab === 'zone') {
+    if (state.features.avalanche && state.selectedEwaicZoneId) renderPanel();
+    else reconcileDrawerAfterToggleOff('zone');
+  }
+  resizeMapSmooth();
+}
+
+function closeDrawer() {
+  // Closing the drawer toggles OFF Point Forecast & Zone Forecast, while keeping Avalanche map overlay active if ON
+  state.features.point = false;
+  state.features.zone = false;
+  syncPointMarkerVisibility();
+  syncHeaderToggles();
+  syncDrawerTabs();
+  setDrawerOpen(false);
+}
+
+function setDrawerOpen(open) {
+  const next = Boolean(open);
+  if (state.drawerOpen === next) {
+    syncHeaderToggles();
+    syncDrawerTabs();
+    return;
+  }
+  state.drawerOpen = next;
+  dom.weatherGrid.classList.toggle('drawer-collapsed', !next);
+  dom.forecastDrawer.hidden = !next;
+  dom.forecastDrawer.setAttribute('aria-hidden', String(!next));
+  syncHeaderToggles();
+  syncDrawerTabs();
+  resizeMapSmooth();
+}
+
+function openDrawer(tab, opts) {
+  setDrawerOpen(true);
+  setActivePanelTab(tab, opts);
+}
 
 function setActivePanelTab(tab, { load = true } = {}) {
   state.activePanelTab = tab;
@@ -580,45 +1395,72 @@ function setActivePanelTab(tab, { load = true } = {}) {
   dom.tabPoint.setAttribute('aria-selected', String(tab === 'point'));
   dom.tabZone.classList.toggle('active', tab === 'zone');
   dom.tabZone.setAttribute('aria-selected', String(tab === 'zone'));
+  if (dom.tabSnotel) {
+    dom.tabSnotel.classList.toggle('active', tab === 'snotel');
+    dom.tabSnotel.setAttribute('aria-selected', String(tab === 'snotel'));
+  }
+  if (dom.tabWebcam) {
+    dom.tabWebcam.classList.toggle('active', tab === 'webcam');
+    dom.tabWebcam.setAttribute('aria-selected', String(tab === 'webcam'));
+  }
+  syncHeaderToggles();
+  syncDrawerTabs();
 
-  // If switching to Zone tab and we have a detected zone without loaded data yet, fetch it
-  if (
-    load &&
-    tab === 'zone' &&
-    state.selectedZoneId &&
-    state.selectedZoneData?.zoneId !== state.selectedZoneId &&
-    state.zoneLoadingId !== state.selectedZoneId
-  ) {
-    loadZoneForecast(state.selectedZoneId);
+  // If switching to Zone tab and Zone Forecast is ON with a selected EWAIC zone without loaded NWS data yet, fetch it
+  if (load && tab === 'zone' && state.features.zone && state.selectedEwaicZoneId) {
+    const ewaicCfg = AVALANCHE_ZONE_BY_ID[state.selectedEwaicZoneId];
+    const targetNwsId = state.selectedNwsZoneId || ewaicCfg?.defaultNwsZone || null;
+    if (
+      targetNwsId &&
+      state.selectedZoneData?.zoneId !== targetNwsId &&
+      state.zoneLoadingId !== targetNwsId
+    ) {
+      state.selectedNwsZoneId = targetNwsId;
+      loadZoneForecast(targetNwsId);
+    }
   }
   renderPanel();
 }
 
 function updateZoneChipHighlights() {
-  dom.zoneChips.querySelectorAll('[data-zone-id]').forEach((chip) => {
-    chip.classList.toggle('active', chip.dataset.zoneId === state.selectedZoneId);
+  dom.btnAllZones.classList.toggle('active', !state.selectedEwaicZoneId);
+  dom.zoneChips.querySelectorAll('[data-ewaic-zone-id]').forEach((chip) => {
+    chip.classList.toggle('active', chip.dataset.ewaicZoneId === state.selectedEwaicZoneId);
   });
 
-  const zoneCfg = state.selectedZoneId ? ZONE_BY_ID[state.selectedZoneId] : null;
-  if (zoneCfg) {
-    dom.tabZoneBadge.textContent = zoneCfg.shortLabel;
+  const ewaicCfg = state.selectedEwaicZoneId ? AVALANCHE_ZONE_BY_ID[state.selectedEwaicZoneId] : null;
+  if (ewaicCfg) {
+    dom.tabZoneBadge.textContent = ewaicCfg.shortName;
     dom.tabZoneBadge.style.display = 'inline-block';
   } else {
     dom.tabZoneBadge.style.display = 'none';
   }
 }
 
-/** Cancels any in-flight AFD request and clears the discussion (call whenever the selected zone changes). */
+/** Cancels any in-flight AFD request and clears the discussion (call whenever the selected NWS zone changes). */
 function resetAfdState() {
   abortLane('afd');
   state.afdRequestSeq++;
   state.afdState = { open: false, loading: false, data: null, error: null };
 }
 
-function applyDetectedZone(zoneId) {
-  if (!zoneId) return;
-  if (zoneId !== state.selectedZoneId) resetAfdState();
-  state.selectedZoneId = zoneId;
+function applyDetectedZones(ewaicZoneId, nwsZoneId) {
+  const resolvedEwaic = ewaicZoneId || (nwsZoneId ? getEwaicZoneForNwsZone(nwsZoneId)?.id : null) || null;
+  const ewaicCfg = resolvedEwaic ? AVALANCHE_ZONE_BY_ID[resolvedEwaic] : null;
+  let resolvedNws = nwsZoneId || null;
+  if (ewaicCfg && (!resolvedNws || !ewaicCfg.nwsZones.some((nz) => nz.id === resolvedNws))) {
+    resolvedNws = ewaicCfg.defaultNwsZone;
+  }
+
+  if (resolvedNws && resolvedNws !== state.selectedNwsZoneId) {
+    resetAfdState();
+  }
+  if (resolvedEwaic) {
+    state.selectedEwaicZoneId = resolvedEwaic;
+  }
+  if (resolvedNws) {
+    state.selectedNwsZoneId = resolvedNws;
+  }
   syncSelectedZoneFeatureState();
   updateZoneChipHighlights();
 }
@@ -639,7 +1481,7 @@ function rejectOutOfRange(lat, lon, fromDrag) {
   if (!state.pointData && !state.pointLoading) {
     state.pointRange = { dist };
     state.pointError = null;
-    if (state.activePanelTab === 'point') renderPanel();
+    if (state.drawerOpen && state.activePanelTab === 'point') renderPanel();
   }
 }
 
@@ -662,6 +1504,13 @@ async function selectPoint(lat, lon, { fly = true, zoom = 11.2, label = null, fr
     return;
   }
 
+  if (!state.features.point) {
+    state.features.point = true;
+    syncPointMarkerVisibility();
+    syncHeaderToggles();
+    syncDrawerTabs();
+  }
+
   state.pointRange = null;
   state.pinLabel = label;
   placeOrMovePin(lat, lon);
@@ -670,16 +1519,21 @@ async function selectPoint(lat, lon, { fly = true, zoom = 11.2, label = null, fr
     map?.flyTo({ center: [lon, lat], zoom, speed: 1.4, essential: true });
   }
 
-  // Check immediately if pin is inside one of our 5 EWAIC zones
-  const insideZoneId = state.zoneGeo ? findZoneForPoint(lon, lat, state.zoneGeo.polygons) : null;
-  applyDetectedZone(insideZoneId);
+  // Resolve official EWAIC zone and silent in-memory NWS sub-zone
+  const insideEwaicId = state.avalancheData?.geojson
+    ? findEwaicZoneAtPoint(lon, lat, state.avalancheData.geojson)
+    : null;
+  const insideNwsId = state.nwsZoneGeo?.polygons
+    ? findFeatureAtPoint(lon, lat, state.nwsZoneGeo.polygons, 'zoneId')
+    : null;
+  applyDetectedZones(insideEwaicId, insideNwsId);
 
   abortLane('hourly');
   state.pointLoading = true;
   state.pointError = null;
   state.hourlyLoading = false;
   state.hourlyError = null;
-  setActivePanelTab('point');
+  openDrawer('point');
 
   const reqSeq = ++state.pointRequestSeq;
   const signal = beginLane('point');
@@ -690,7 +1544,8 @@ async function selectPoint(lat, lon, { fly = true, zoom = 11.2, label = null, fr
 
     state.pointData = data;
     state.pointLoading = false;
-    applyDetectedZone(insideZoneId || (ZONE_BY_ID[data.nwsZoneId] ? data.nwsZoneId : null));
+    const apiNwsId = ZONE_BY_ID[data.nwsZoneId] ? data.nwsZoneId : null;
+    applyDetectedZones(insideEwaicId, insideNwsId || apiNwsId);
     renderPanel();
   } catch (err) {
     if (isAbortError(err) || reqSeq !== state.pointRequestSeq) return;
@@ -700,9 +1555,23 @@ async function selectPoint(lat, lon, { fly = true, zoom = 11.2, label = null, fr
   }
 }
 
-async function selectZone(zoneId, { fly = true } = {}) {
-  state.selectedZoneId = zoneId;
-  resetAfdState();
+async function selectEwaicZone(ewaicZoneId, { nwsZoneId = null, fly = true } = {}) {
+  const cfg = AVALANCHE_ZONE_BY_ID[ewaicZoneId];
+  if (!cfg) return;
+
+  const targetNwsId =
+    nwsZoneId && cfg.nwsZones.some((nz) => nz.id === nwsZoneId)
+      ? nwsZoneId
+      : state.selectedEwaicZoneId === ewaicZoneId &&
+          state.selectedNwsZoneId &&
+          cfg.nwsZones.some((nz) => nz.id === state.selectedNwsZoneId)
+        ? state.selectedNwsZoneId
+        : cfg.defaultNwsZone;
+
+  const nwsChanged = targetNwsId !== state.selectedNwsZoneId;
+  state.selectedEwaicZoneId = ewaicZoneId;
+  state.selectedNwsZoneId = targetNwsId;
+  if (nwsChanged) resetAfdState();
   syncSelectedZoneFeatureState();
   updateZoneChipHighlights();
 
@@ -711,28 +1580,47 @@ async function selectZone(zoneId, { fly = true } = {}) {
   }
 
   if (fly && map) {
-    const exactBounds = state.zoneGeo && state.zoneGeo.boundsByZone[zoneId];
+    const exactBounds = state.avalancheBoundsByZone[ewaicZoneId];
     if (exactBounds) {
       map.fitBounds(exactBounds, { padding: 48, maxZoom: 10.5, duration: 850 });
-    } else if (ZONE_BY_ID[zoneId]) {
-      map.flyTo({ center: ZONE_BY_ID[zoneId].fallbackCenter, zoom: 9.5, duration: 850 });
+    } else {
+      map.flyTo({ center: cfg.fallbackCenter, zoom: 9.5, duration: 850 });
     }
   }
 
-  setActivePanelTab('zone', { load: false });
-  await loadZoneForecast(zoneId);
+  // Strict feature gating: only open/update the drawer if Avalanche or Zone Forecast is ON
+  if (state.features.avalanche || state.features.zone) {
+    openDrawer('zone', { load: false });
+    if (state.features.zone) {
+      await loadZoneForecast(targetNwsId);
+    } else {
+      renderPanel();
+    }
+  }
 }
 
-async function loadZoneForecast(zoneId) {
+async function selectNwsSubZone(nwsZoneId) {
+  if (!nwsZoneId || !ZONE_BY_ID[nwsZoneId]) return;
+  const parent = getEwaicZoneForNwsZone(nwsZoneId);
+  if (parent) state.selectedEwaicZoneId = parent.id;
+  if (nwsZoneId === state.selectedNwsZoneId && state.selectedZoneData?.zoneId === nwsZoneId) return;
+  state.selectedNwsZoneId = nwsZoneId;
+  resetAfdState();
+  syncSelectedZoneFeatureState();
+  updateZoneChipHighlights();
+  await loadZoneForecast(nwsZoneId);
+}
+
+async function loadZoneForecast(nwsZoneId) {
   const reqSeq = ++state.zoneRequestSeq;
   const signal = beginLane('zone');
   state.zoneLoading = true;
-  state.zoneLoadingId = zoneId;
+  state.zoneLoadingId = nwsZoneId;
   state.zoneError = null;
   renderPanel();
 
   try {
-    const data = await fetchZoneForecast(zoneId, { signal, zoneMeta: zoneFeatureProps(zoneId) });
+    const data = await fetchZoneForecast(nwsZoneId, { signal, zoneMeta: zoneFeatureProps(nwsZoneId) });
     if (reqSeq !== state.zoneRequestSeq) return;
     state.selectedZoneData = data;
     state.zoneLoading = false;
@@ -742,7 +1630,7 @@ async function loadZoneForecast(zoneId) {
     if (isAbortError(err) || reqSeq !== state.zoneRequestSeq) return;
     state.zoneLoading = false;
     state.zoneLoadingId = null;
-    const zoneLabel = ZONE_BY_ID[zoneId]?.label || 'this zone';
+    const zoneLabel = ZONE_BY_ID[nwsZoneId]?.label || 'this zone';
     state.zoneError = err.message || `Unable to fetch NWS zone forecast for ${zoneLabel}.`;
     renderPanel();
   }
@@ -789,7 +1677,7 @@ async function toggleAfd() {
   renderPanel();
 
   // Ignore the response if the user switched zones / toggled / re-requested meanwhile
-  const isCurrent = () => reqSeq === state.afdRequestSeq && state.selectedZoneId === z.zoneId;
+  const isCurrent = () => reqSeq === state.afdRequestSeq && state.selectedNwsZoneId === z.zoneId;
 
   try {
     const afd = await fetchAreaForecastDiscussion(z.cwa, { signal });
@@ -817,30 +1705,47 @@ function toggle3dTerrain() {
  * Zone Chips Bar & Search Combobox
  * ========================================================================== */
 
-function renderZoneChips() {
-  dom.zoneChips.querySelectorAll('[data-zone-id]').forEach((el) => el.remove());
+function countAlertsForEwaicZone(ewaicZone) {
+  const seen = new Set();
+  for (const nz of ewaicZone.nwsZones) {
+    for (const a of state.allZoneAlerts.byZone[nz.id] || []) {
+      seen.add(a.id || `${a.event}|${a.ends || ''}`);
+    }
+  }
+  return seen.size;
+}
 
-  for (const zone of EWAIC_ZONES) {
+function renderZoneChips() {
+  dom.zoneChips.querySelectorAll('[data-ewaic-zone-id]').forEach((el) => el.remove());
+
+  for (const zone of AVALANCHE_ZONES) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'zone-chip';
-    btn.dataset.zoneId = zone.id;
-    btn.title = `${zone.label} — Click for NWS Zone Forecast`;
+    btn.dataset.ewaicZoneId = zone.id;
 
-    const alerts = state.allZoneAlerts.byZone[zone.id] || [];
-    const alertBadge = alerts.length
-      ? `<span class="zone-chip-alert" title="${alerts.length} active NWS alert(s)">${alerts.length}</span>`
+    const av = state.avalancheData?.byZoneId?.[zone.id] || null;
+    const dangerDot = av
+      ? `<span class="zone-chip-dot" style="background:${escapeHtml(av.dangerColor)}" title="Avalanche Danger: ${escapeHtml(av.dangerLabel)}"></span>`
       : '';
 
-    btn.innerHTML = `<span>${escapeHtml(zone.label)}</span>${alertBadge}`;
+    const alertCount = countAlertsForEwaicZone(zone);
+    const alertBadge = alertCount
+      ? `<span class="zone-chip-alert" title="${alertCount} active NWS alert(s)">${alertCount}</span>`
+      : '';
+
+    btn.title = av
+      ? `${zone.name} (${av.dangerLabel}) — Click for Avalanche & Zone Forecast`
+      : `${zone.name} — Click for Avalanche & Zone Forecast`;
+    btn.innerHTML = `${dangerDot}<span>${escapeHtml(zone.name)}</span>${alertBadge}`;
     dom.zoneChips.appendChild(btn);
   }
   updateZoneChipHighlights();
 }
 
 dom.zoneChips.addEventListener('click', (e) => {
-  const chip = e.target.closest('[data-zone-id]');
-  if (chip) selectZone(chip.dataset.zoneId, { fly: true });
+  const chip = e.target.closest('[data-ewaic-zone-id]');
+  if (chip) selectEwaicZone(chip.dataset.ewaicZoneId, { fly: true });
 });
 
 // Search Combobox (100% local while typing; explicit Enter/click triggers OSM Nominatim)
@@ -956,7 +1861,10 @@ function chooseSearchItem(item) {
   dom.searchInput.setAttribute('aria-expanded', 'false');
 
   if (item.type === 'zone') {
-    selectZone(item.zoneId, { fly: true });
+    const ewaicZone = getEwaicZoneForNwsZone(item.zoneId);
+    if (ewaicZone) {
+      selectEwaicZone(ewaicZone.id, { nwsZoneId: item.zoneId, fly: true });
+    }
   } else {
     // selectPoint enforces the 10-mile guard (notice instead of fly/jackalope for out-of-range items)
     selectPoint(item.lat, item.lon, { fly: true, zoom: 11.5, label: item.name });
@@ -1060,14 +1968,15 @@ const QUICK_POINT_NAMES = ['Medicine Bow Peak', 'Battle Pass', 'Cloud Peak', 'Po
 function renderQuickPointsHtml() {
   return QUICK_POINT_NAMES.map((name) => CURATED_LOCATIONS.find((l) => l.name === name))
     .filter(Boolean)
-    .map(
-      (loc) => `
+    .map((loc) => {
+      const ewaicZone = getEwaicZoneForNwsZone(loc.zoneId);
+      return `
         <button type="button" class="quick-point-btn" data-action="quick-point" data-quick-name="${escapeHtml(loc.name)}">
           <span class="quick-point-name">${escapeHtml(loc.name)}</span>
-          <span class="quick-point-sub">${escapeHtml(ZONE_BY_ID[loc.zoneId]?.label || loc.subtitle)}</span>
+          <span class="quick-point-sub">${escapeHtml(ewaicZone?.name || loc.subtitle)}</span>
         </button>
-      `
-    )
+      `;
+    })
     .join('');
 }
 
@@ -1246,7 +2155,7 @@ function renderPointPanel() {
   }
 
   const d = state.pointData;
-  const ewaZone = state.selectedZoneId ? ZONE_BY_ID[state.selectedZoneId] : null;
+  const ewaicZone = state.selectedEwaicZoneId ? AVALANCHE_ZONE_BY_ID[state.selectedEwaicZoneId] : null;
   const elevText = d.elevationFt != null ? `${d.elevationFt.toLocaleString()} ft` : 'N/A';
 
   const tipShort =
@@ -1285,7 +2194,7 @@ function renderPointPanel() {
 
     <div class="point-near-row">
       ${d.nearLabel ? `<span><strong>Near:</strong> ${escapeHtml(d.nearLabel)}</span>` : ''}
-      ${ewaZone ? `<button type="button" class="inside-zone-btn" data-action="jump-zone">Zone: ${escapeHtml(ewaZone.label)} →</button>` : ''}
+      ${ewaicZone ? `<button type="button" class="inside-zone-btn" data-action="jump-zone">Zone: ${escapeHtml(ewaicZone.name)} →</button>` : ''}
     </div>
 
     <div class="elevation-callout">
@@ -1306,114 +2215,594 @@ function renderPointPanel() {
   `;
 }
 
+function renderAvalancheCardHtml(ewaicZoneId) {
+  const cfg = AVALANCHE_ZONE_BY_ID[ewaicZoneId];
+  if (!cfg) return '';
+  const av = state.avalancheData?.byZoneId?.[ewaicZoneId] || null;
+  const fallbackScale = AVALANCHE_DANGER_SCALE['-1'];
+
+  const dangerLevel = av ? av.dangerLevel : -1;
+  const dangerColor = av ? av.dangerColor : fallbackScale.color;
+  const dangerTextColor = av ? av.dangerTextColor : fallbackScale.textColor;
+  const badgeText =
+    dangerLevel === -1
+      ? 'No Rating · Snowpack Summary'
+      : `${dangerLevel} · ${av.dangerLabel}`;
+
+  const warningHtml =
+    av?.warningActive
+      ? `<div class="av-warning-banner" role="alert">⚠ Avalanche Warning Active${av.warningReason ? `: ${escapeHtml(av.warningReason)}` : ''}</div>`
+      : '';
+
+  const summaryText =
+    av?.bottomLine ||
+    av?.travelAdvice ||
+    'Check the Eastern Wyoming Avalanche Information Center for current backcountry snowpack and avalanche conditions.';
+
+  const pubRaw = av?.publishedTime || av?.startDate || null;
+  const pubText = pubRaw ? `Published ${formatUpdated(pubRaw)}` : 'Source: Avalanche.org · EWAIC';
+  const advisoryUrl = av?.link || cfg.forecastUrl;
+
+  return `
+    <section class="av-card" aria-label="Avalanche conditions for ${escapeHtml(cfg.name)}">
+      <div class="av-card-head">
+        <span class="av-card-kicker">Avalanche Conditions · ${escapeHtml(cfg.name)}</span>
+        <span class="av-danger-badge" style="background:${escapeHtml(dangerColor)};color:${escapeHtml(dangerTextColor)};">
+          ${escapeHtml(badgeText)}
+        </span>
+      </div>
+      ${warningHtml}
+      <p class="av-card-body">${escapeHtml(summaryText)}</p>
+      <div class="av-card-footer">
+        <span class="av-card-meta">${escapeHtml(pubText)}</span>
+        ${externalLinkHtml(advisoryUrl, 'Read Full Advisory on ewyoavalanche.org ↗', 'class="av-card-link"')}
+      </div>
+    </section>
+  `;
+}
+
 function renderZonePanel() {
-  const cfg = ZONE_BY_ID[state.selectedZoneId];
-  const zoneLabel = cfg?.label || '';
+  const showAv = state.features.avalanche;
+  const showZone = state.features.zone;
+  const ewaicCfg = state.selectedEwaicZoneId ? AVALANCHE_ZONE_BY_ID[state.selectedEwaicZoneId] : null;
 
-  if (state.zoneLoading) {
-    dom.panelBody.innerHTML = renderLoadingHtml('Fetching NWS zone forecast…', `Loading ${zoneLabel}`);
-    return;
-  }
-
-  if (state.zoneError) {
-    const nwsLink = cfg ? externalLinkHtml(cfg.nwsUrl, 'Open NWS Page ↗', 'class="btn-secondary" style="text-decoration:none;"') : '';
-    dom.panelBody.innerHTML = renderErrorHtml(
-      `Could not load NWS Zone Forecast${zoneLabel ? ` (${zoneLabel})` : ''}`,
-      state.zoneError,
-      `<button type="button" class="btn-primary" data-action="retry-zone">Retry Request</button>${nwsLink}`
-    );
-    return;
-  }
-
-  if (!state.selectedZoneData) {
+  if (!ewaicCfg) {
+    const heading =
+      showAv && showZone
+        ? 'Choose a Forecast Zone'
+        : showAv
+          ? 'Choose an Avalanche Zone'
+          : 'Choose a Forecast Zone';
+    const desc =
+      showAv && showZone
+        ? 'Select one of Eastern Wyoming’s three forecast zones below (or click a zone on the map) to view live Avalanche.org conditions and NWS zone forecasts.'
+        : showAv
+          ? 'Select a zone below (or click a shaded zone on the map) to view its current Avalanche.org conditions.'
+          : 'Select one of Eastern Wyoming’s three mountain forecast zones below (or click a zone on the map) to view its official NWS zone forecast and active alerts.';
     dom.panelBody.innerHTML = `
       <div class="empty-state">
-        <h2>Choose a Forecast Zone</h2>
-        <p>Select one of the Eastern Wyoming mountain forecast zones below (or use the zone buttons above) to view its official NWS zone forecast and active alerts.</p>
+        <h2>${escapeHtml(heading)}</h2>
+        <p>${escapeHtml(desc)}</p>
         <div class="quick-points-grid" style="grid-template-columns:1fr;">
-          ${EWAIC_ZONES.map(
-            (z) => `
-            <button type="button" class="quick-point-btn" data-action="pick-zone" data-zone-id="${escapeHtml(z.id)}">
-              <span class="quick-point-name">${escapeHtml(z.label)}</span>
-              <span class="quick-point-sub">${escapeHtml(z.description)}</span>
-            </button>
-          `
-          ).join('')}
+          ${AVALANCHE_ZONES.map((z) => {
+            const av = state.avalancheData?.byZoneId?.[z.id];
+            const dot = av
+              ? `<span class="zone-chip-dot" style="background:${escapeHtml(av.dangerColor)}"></span>`
+              : '';
+            const sub =
+              showAv && av
+                ? `${av.dangerLabel} · Click to view details`
+                : showZone
+                  ? 'Click for NWS Zone Forecast & Alerts'
+                  : 'Click to view zone details';
+            return `
+              <button type="button" class="quick-point-btn" data-action="pick-zone" data-ewaic-zone-id="${escapeHtml(z.id)}">
+                <span class="quick-point-name" style="display:inline-flex;align-items:center;gap:7px;">${dot}${escapeHtml(z.name)}</span>
+                <span class="quick-point-sub">${escapeHtml(sub)}</span>
+              </button>
+            `;
+          }).join('')}
         </div>
       </div>
     `;
     return;
   }
 
-  const z = state.selectedZoneData;
-  const afdBody = state.afdState.loading
-    ? `<div style="font-size:12.5px;color:var(--text-muted);">Loading latest meteorologist discussion from ${escapeHtml(z.config.nwsOfficeName)}…</div>`
-    : state.afdState.error
-      ? `<div style="font-size:12.5px;color:#991b1b;">${escapeHtml(state.afdState.error)}</div>`
-      : `<pre class="afd-pre">${escapeHtml(state.afdState.data?.text || '')}</pre>`;
-  const afdHtml = state.afdState.open
-    ? `
-      <div class="afd-box">
-        <div class="afd-box-head">
-          <span>NWS Area Forecast Discussion (${escapeHtml(z.config.nwsOfficeName)})</span>
-          <button type="button" class="text-link-btn" data-action="close-afd">Hide</button>
-        </div>
-        ${afdBody}
-      </div>
-    `
-    : '';
+  const avCardHtml = showAv ? renderAvalancheCardHtml(ewaicCfg.id) : '';
+  let nwsBodyHtml = '';
 
-  dom.panelBody.innerHTML = `
-    <div class="forecast-kicker">
-      <span class="kicker-pill">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
-          <polygon points="12 2 22 8.5 19 20 5 20 2 8.5 12 2"/>
-        </svg>
-        ZONE FORECAST
-      </span>
-      <span class="updated-stamp">${escapeHtml(formatUpdated(z.updated))}</span>
-    </div>
+  if (showZone) {
+    const activeNwsId = state.selectedNwsZoneId || ewaicCfg.defaultNwsZone;
+    const nwsCfg = ZONE_BY_ID[activeNwsId];
+    const subZoneMeta = ewaicCfg.nwsZones.find((nz) => nz.id === activeNwsId) || ewaicCfg.nwsZones[0];
 
-    <h3 class="zone-title">${escapeHtml(z.config.label)}</h3>
-    <p class="zone-sub">${escapeHtml(z.officialName)} · ${escapeHtml(z.config.nwsOfficeName)}</p>
-
-    <div class="zone-action-row">
-      <button type="button" class="btn-primary" data-action="drop-pin">Drop Jackalope in Zone</button>
-      <button type="button" class="btn-secondary" data-action="toggle-afd">
-        ${state.afdState.open ? 'Hide' : 'Read'} Forecast Discussion
-      </button>
-    </div>
-
-    ${renderAlertsHtml(z.alerts)}
-    ${afdHtml}
-
-    <div class="period-list">
-      ${
-        z.periods.length
-          ? z.periods
+    const subZoneSwitcherHtml =
+      ewaicCfg.nwsZones.length > 1
+        ? `
+          <div class="subzone-switcher" role="group" aria-label="${escapeHtml(ewaicCfg.name)} NWS sub-zones">
+            ${ewaicCfg.nwsZones
               .map(
-                (p) => `
-              <article class="period-card">
-                <div class="period-card-head">
-                  <span class="period-card-name">${escapeHtml(p.name)}</span>
-                </div>
-                <p class="period-card-text">${formatForecastNarrativeHtml(p.detailedForecast || '')}</p>
-              </article>
-            `
+                (nz) => `
+                <button
+                  type="button"
+                  class="subzone-btn ${nz.id === activeNwsId ? 'active' : ''}"
+                  data-action="pick-subzone"
+                  data-nws-zone-id="${escapeHtml(nz.id)}"
+                  aria-pressed="${String(nz.id === activeNwsId)}"
+                >
+                  ${escapeHtml(nz.label)}
+                </button>
+              `
               )
-              .join('')
-          : `<p style="font-size:13px;color:var(--text-muted);">No zone forecast periods were returned by NWS for ${escapeHtml(z.config.label)}.</p>`
-      }
-    </div>
+              .join('')}
+          </div>
+        `
+        : '';
 
-    <div class="panel-links">
-      ${externalLinkHtml(z.nwsUrl, 'Open Official NWS Zone Page ↗')}
+    if (state.zoneLoading) {
+      nwsBodyHtml = `${subZoneSwitcherHtml}${renderLoadingHtml('Fetching NWS zone forecast…', `Loading ${subZoneMeta?.name || ewaicCfg.name}`)}`;
+    } else if (state.zoneError) {
+      const nwsLink = nwsCfg
+        ? externalLinkHtml(nwsCfg.nwsUrl, 'Open NWS Page ↗', 'class="btn-secondary" style="text-decoration:none;"')
+        : '';
+      nwsBodyHtml = `${subZoneSwitcherHtml}${renderErrorHtml(
+        `Could not load NWS Zone Forecast (${subZoneMeta?.name || ewaicCfg.name})`,
+        state.zoneError,
+        `<button type="button" class="btn-primary" data-action="retry-zone">Retry Request</button>${nwsLink}`
+      )}`;
+    } else if (state.selectedZoneData && state.selectedZoneData.zoneId === activeNwsId) {
+      const z = state.selectedZoneData;
+      const afdBody = state.afdState.loading
+        ? `<div style="font-size:12.5px;color:var(--text-muted);">Loading latest meteorologist discussion from ${escapeHtml(z.config.nwsOfficeName)}…</div>`
+        : state.afdState.error
+          ? `<div style="font-size:12.5px;color:#991b1b;">${escapeHtml(state.afdState.error)}</div>`
+          : `<pre class="afd-pre">${escapeHtml(state.afdState.data?.text || '')}</pre>`;
+      const afdHtml = state.afdState.open
+        ? `
+          <div class="afd-box">
+            <div class="afd-box-head">
+              <span>NWS Area Forecast Discussion (${escapeHtml(z.config.nwsOfficeName)})</span>
+              <button type="button" class="text-link-btn" data-action="close-afd">Hide</button>
+            </div>
+            ${afdBody}
+          </div>
+        `
+        : '';
+
+      nwsBodyHtml = `
+        <div class="forecast-kicker">
+          <span class="kicker-pill">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+              <polygon points="12 2 22 8.5 19 20 5 20 2 8.5 12 2"/>
+            </svg>
+            NWS ZONE FORECAST
+          </span>
+          <span class="updated-stamp">${escapeHtml(formatUpdated(z.updated))}</span>
+        </div>
+
+        <h3 class="zone-title">${escapeHtml(subZoneMeta?.name || ewaicCfg.name)}</h3>
+        <p class="zone-sub">${escapeHtml(z.officialName)} · ${escapeHtml(z.config.nwsOfficeName)}</p>
+        ${subZoneSwitcherHtml}
+
+        <div class="zone-action-row">
+          <button type="button" class="btn-primary" data-action="drop-pin">Drop Jackalope in Zone</button>
+          <button type="button" class="btn-secondary" data-action="toggle-afd">
+            ${state.afdState.open ? 'Hide' : 'Read'} Forecast Discussion
+          </button>
+        </div>
+
+        ${renderAlertsHtml(z.alerts)}
+        ${afdHtml}
+
+        <div class="period-list">
+          ${
+            z.periods.length
+              ? z.periods
+                  .map(
+                    (p) => `
+                  <article class="period-card">
+                    <div class="period-card-head">
+                      <span class="period-card-name">${escapeHtml(p.name)}</span>
+                    </div>
+                    <p class="period-card-text">${formatForecastNarrativeHtml(p.detailedForecast || '')}</p>
+                  </article>
+                `
+                  )
+                  .join('')
+              : `<p style="font-size:13px;color:var(--text-muted);">No zone forecast periods were returned by NWS for ${escapeHtml(subZoneMeta?.name || ewaicCfg.name)}.</p>`
+          }
+        </div>
+
+        <div class="panel-links">
+          ${externalLinkHtml(z.nwsUrl, 'Open Official NWS Zone Page ↗')}
+        </div>
+      `;
+    } else {
+      nwsBodyHtml = `${subZoneSwitcherHtml}${renderLoadingHtml('Fetching NWS zone forecast…', `Loading ${subZoneMeta?.name || ewaicCfg.name}`)}`;
+    }
+  }
+
+  dom.panelBody.innerHTML = `${avCardHtml}${nwsBodyHtml}`;
+}
+
+/* ============================================================================
+ * SNOTEL Telemetry & Webcams Drawer Rendering
+ * ========================================================================== */
+
+const SNOTEL_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatSnotelTimestamp(raw) {
+  if (!raw) return '';
+  const str = String(raw).trim();
+  const m = str.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
+  if (!m) return str;
+  const mon = SNOTEL_MONTHS[Number(m[2]) - 1];
+  const day = Number(m[3]);
+  if (!mon || !Number.isFinite(day)) return str;
+  if (m[4] != null && m[5] != null) {
+    const h24 = Number(m[4]);
+    const min = m[5];
+    const ampm = h24 >= 12 ? 'PM' : 'AM';
+    const h12 = h24 % 12 || 12;
+    return `${mon} ${day}, ${h12}:${min} ${ampm} MT`;
+  }
+  return `${mon} ${day}`;
+}
+
+function formatSnotelDeltaHtml(deltaIn) {
+  if (deltaIn == null || !Number.isFinite(deltaIn)) return '';
+  if (Math.abs(deltaIn) < 0.05) return '<span class="snotel-delta">24h: 0"</span>';
+  const sign = deltaIn > 0 ? '+' : '';
+  const cls = deltaIn > 0 ? 'pos' : 'neg';
+  return `<span class="snotel-delta ${cls}">24h: ${sign}${deltaIn.toFixed(1)}"</span>`;
+}
+
+function renderSnotelSparklineHtml(daily) {
+  if (!Array.isArray(daily) || daily.length < 2) return '';
+  const depths = daily.map((d) => (Number.isFinite(d.snowDepthIn) ? d.snowDepthIn : null));
+  const swes = daily.map((d) => (Number.isFinite(d.sweIn) ? d.sweIn : null));
+  const allVals = [...depths, ...swes].filter((v) => v !== null);
+  if (!allVals.length) return '';
+
+  const lo = Math.min(0, ...allVals);
+  const hi = Math.max(1, ...allVals);
+  const W = 300;
+  const H = 82;
+  const padY = 8;
+  const n = daily.length;
+  const px = (i) => (n > 1 ? (i / (n - 1)) * (W - 12) + 6 : W / 2);
+  const py = (v) => padY + (1 - (v - lo) / (hi - lo)) * (H - padY * 2);
+
+  const buildPath = (arr) => {
+    let d = '';
+    let pen = false;
+    arr.forEach((v, i) => {
+      if (v === null) {
+        pen = false;
+        return;
+      }
+      d += `${pen ? 'L' : 'M'}${px(i).toFixed(1)} ${py(v).toFixed(1)} `;
+      pen = true;
+    });
+    return d;
+  };
+
+  const depthPath = buildPath(depths);
+  const swePath = buildPath(swes);
+  const firstDay = daily[0]?.date?.slice(5) || '';
+  const lastDay = daily[daily.length - 1]?.date?.slice(5) || '';
+
+  return `
+    <div class="snotel-chart-card">
+      <div class="snotel-chart-head">
+        <span>7-Day Snowpack Trend (${escapeHtml(firstDay)} – ${escapeHtml(lastDay)})</span>
+        <span class="snotel-chart-legend">
+          <span><i style="background:#0E7490"></i>Depth</span>
+          <span><i style="background:#F26511"></i>SWE</span>
+        </span>
+      </div>
+      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="snotel-svg" role="img" aria-label="7-day Snow Depth and SWE trend">
+        ${depthPath ? `<path d="${depthPath}" fill="none" stroke="#0E7490" stroke-width="2.2" vector-effect="non-scaling-stroke"/>` : ''}
+        ${swePath ? `<path d="${swePath}" fill="none" stroke="#F26511" stroke-width="2.0" stroke-dasharray="4 2" vector-effect="non-scaling-stroke"/>` : ''}
+      </svg>
     </div>
   `;
 }
 
+function renderSnotelPanel() {
+  const catalog = state.snotelCatalog || [];
+  const station = state.selectedSnotelTriplet
+    ? catalog.find((s) => s.triplet === state.selectedSnotelTriplet) || null
+    : null;
+
+  if (!station) {
+    const snaps = state.snotelSnapshots || {};
+    dom.panelBody.innerHTML = `
+      <div class="empty-state">
+        <h2>SNOTEL Stations</h2>
+        <p>Click any teal SNOTEL station circle on the map (or choose a station below) for live NRCS snow depth, SWE, temperature, and 7-day trends.</p>
+        <div class="picker-list">
+          ${catalog
+            .map((s) => {
+              const snap = snaps[s.triplet];
+              const rangeName = AVALANCHE_ZONE_BY_ID[s.zoneId]?.name || s.state || '';
+              const depthText = snap && snap.snowDepthIn != null ? ` · Snow ${Math.round(snap.snowDepthIn)}"` : '';
+              return `
+                <button type="button" class="quick-point-btn" data-action="pick-snotel" data-triplet="${escapeHtml(s.triplet)}">
+                  <span class="quick-point-name">${escapeHtml(s.name)}</span>
+                  <span class="quick-point-sub">${escapeHtml(rangeName)} · ${Number(s.elevationFt || 0).toLocaleString()} ft${escapeHtml(depthText)}</span>
+                </button>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  const rangeName = AVALANCHE_ZONE_BY_ID[station.zoneId]?.name || station.county || station.state || '';
+  const elevText = Number.isFinite(station.elevationFt) ? `${station.elevationFt.toLocaleString()} ft` : '';
+  const detail = state.snotelDetail?.triplet === station.triplet ? state.snotelDetail : null;
+  const obsStamp = detail?.observedAt ? `Observed ${formatSnotelTimestamp(detail.observedAt)}` : 'NRCS SNOTEL';
+
+  const headerHtml = `
+    <div class="snotel-head">
+      <div class="forecast-kicker">
+        <span class="kicker-pill">SNOTEL STATION</span>
+        <span class="updated-stamp">${escapeHtml(obsStamp)}</span>
+      </div>
+      <h3 class="snotel-title">${escapeHtml(station.name)}</h3>
+      <p class="snotel-meta">${escapeHtml([rangeName, elevText].filter(Boolean).join(' · '))}</p>
+    </div>
+  `;
+
+  if (state.snotelDetailLoading) {
+    dom.panelBody.innerHTML = `${headerHtml}${renderLoadingHtml('Fetching NRCS SNOTEL telemetry…', `Loading 7-day & 24h readings for ${station.name}`)}`;
+    return;
+  }
+
+  if (state.snotelDetailError || !detail) {
+    dom.panelBody.innerHTML = `${headerHtml}${renderErrorHtml(
+      'Could not load SNOTEL telemetry',
+      state.snotelDetailError || 'NRCS AWDB did not return data for this station.',
+      '<button type="button" class="btn-primary" data-action="retry-snotel">Retry Request</button>'
+    )}`;
+    return;
+  }
+
+  const L = detail.latest || {};
+  const fmtInCm = (v) =>
+    v == null ? { main: '—', sub: '' } : { main: `${v.toFixed(1)}"`, sub: `${Math.round(v * 2.54)} cm` };
+  const fmtTemp = (v) =>
+    v == null ? { main: '—', sub: '' } : { main: `${Math.round(v)}°F`, sub: `${Math.round(((v - 32) * 5) / 9)}°C` };
+  const fmtTempCell = (v) =>
+    v == null ? '—' : `${Math.round(v)}°F<span>${Math.round(((v - 32) * 5) / 9)}°C</span>`;
+
+  const depthKpi = fmtInCm(L.snowDepthIn);
+  const sweKpi = fmtInCm(L.sweIn);
+  const tempKpi = fmtTemp(L.tempF);
+  const precipKpi = fmtInCm(L.precipWyIn);
+
+  const tMin = L.tempMinF != null ? L.tempMinF : null;
+  const tMax = L.tempMaxF != null ? L.tempMaxF : null;
+  const tAvg =
+    L.tempAvgF != null
+      ? L.tempAvgF
+      : tMin != null && tMax != null
+        ? Math.round(((tMin + tMax) / 2) * 10) / 10
+        : null;
+  const minKpi = fmtTemp(tMin);
+  const avgKpi = fmtTemp(tAvg);
+  const maxKpi = fmtTemp(tMax);
+
+  const fallbackAt = detail.observedAt || L.date || null;
+  const fmtSampled = (ts) => {
+    const formatted = formatSnotelTimestamp(ts || fallbackAt);
+    return formatted ? `<span class="snotel-kpi-time">Sampled ${escapeHtml(formatted)}</span>` : '';
+  };
+  const fallbackTempStatsRow = (detail.daily || [])
+    .slice()
+    .reverse()
+    .find((d) => d && (d.tmin != null || d.tavg != null || d.tmax != null));
+  const rawRangeDate = L.tempStatsDate || fallbackTempStatsRow?.date || null;
+  const rangeDateLabel = rawRangeDate
+    ? `Daily Range (${formatSnotelTimestamp(rawRangeDate)})`
+    : 'Daily Range (Latest Full Day)';
+
+  const tableRows = (detail.daily || [])
+    .slice()
+    .reverse()
+    .map((d) => {
+      const sd = d.snowDepthIn != null ? `${d.snowDepthIn.toFixed(1)}"<span>${Math.round(d.snowDepthIn * 2.54)} cm</span>` : '—';
+      const sw = d.sweIn != null ? `${d.sweIn.toFixed(1)}"<span>${Math.round(d.sweIn * 2.54)} cm</span>` : '—';
+      const rowTmin = d.tmin != null ? d.tmin : null;
+      const rowTmax = d.tmax != null ? d.tmax : null;
+      const rowTavg =
+        d.tavg != null
+          ? d.tavg
+          : rowTmin != null && rowTmax != null
+            ? (rowTmin + rowTmax) / 2
+            : d.tempF != null
+              ? d.tempF
+              : null;
+      return `<tr>
+        <td>${escapeHtml(d.date.slice(5))}</td>
+        <td>${sd}</td>
+        <td>${sw}</td>
+        <td>${fmtTempCell(rowTmin)}</td>
+        <td>${fmtTempCell(rowTavg)}</td>
+        <td>${fmtTempCell(rowTmax)}</td>
+      </tr>`;
+    })
+    .join('');
+
+  dom.panelBody.innerHTML = `
+    ${headerHtml}
+    <div class="snotel-kpi-grid">
+      <div class="snotel-kpi">
+        <span class="snotel-kpi-label">Snow Depth</span>
+        <span class="snotel-kpi-val">${escapeHtml(depthKpi.main)}</span>
+        <span class="snotel-kpi-sub">${escapeHtml(depthKpi.sub)} ${formatSnotelDeltaHtml(L.snowDepth24hDelta)}</span>
+        ${fmtSampled(L.snowDepthAt)}
+      </div>
+      <div class="snotel-kpi">
+        <span class="snotel-kpi-label">Snow Water Eq (SWE)</span>
+        <span class="snotel-kpi-val">${escapeHtml(sweKpi.main)}</span>
+        <span class="snotel-kpi-sub">${escapeHtml(sweKpi.sub)} ${formatSnotelDeltaHtml(L.swe24hDelta)}</span>
+        ${fmtSampled(L.sweAt)}
+      </div>
+      <div class="snotel-kpi">
+        <span class="snotel-kpi-label">Air Temp</span>
+        <span class="snotel-kpi-val">${escapeHtml(tempKpi.main)}</span>
+        <span class="snotel-kpi-sub">${escapeHtml(tempKpi.sub)}</span>
+        ${fmtSampled(L.tempAt)}
+        <div class="snotel-temp-range-label">${escapeHtml(rangeDateLabel)}</div>
+        <div class="snotel-temp-stats">
+          <div class="snotel-temp-stat"><em>Min</em><b>${escapeHtml(minKpi.main)}</b><span>${escapeHtml(minKpi.sub)}</span></div>
+          <div class="snotel-temp-stat"><em>Avg</em><b>${escapeHtml(avgKpi.main)}</b><span>${escapeHtml(avgKpi.sub)}</span></div>
+          <div class="snotel-temp-stat"><em>Max</em><b>${escapeHtml(maxKpi.main)}</b><span>${escapeHtml(maxKpi.sub)}</span></div>
+        </div>
+      </div>
+      <div class="snotel-kpi">
+        <span class="snotel-kpi-label">Water Year Precip</span>
+        <span class="snotel-kpi-val">${escapeHtml(precipKpi.main)}</span>
+        <span class="snotel-kpi-sub">${escapeHtml(precipKpi.sub)}</span>
+        ${fmtSampled(L.precipAt)}
+      </div>
+    </div>
+
+    ${renderSnotelSparklineHtml(detail.daily)}
+
+    ${
+      tableRows
+        ? `<div class="snotel-table-wrap"><table class="snotel-table snotel-table-compact">
+            <thead><tr><th>Date</th><th>Depth</th><th>SWE</th><th>Min</th><th>Avg</th><th>Max</th></tr></thead>
+            <tbody>${tableRows}</tbody>
+          </table></div>`
+        : ''
+    }
+
+    <div class="panel-links">
+      ${externalLinkHtml(detail.nrcsUrl, 'View Official NRCS Report ↗')}
+    </div>
+  `;
+}
+
+function renderWebcamPanel() {
+  const cameras = state.webcamsData?.cameras || [];
+  const cam = state.selectedCamId ? cameras.find((c) => c.id === state.selectedCamId) || null : null;
+
+  if (!cam) {
+    dom.panelBody.innerHTML = `
+      <div class="empty-state">
+        <h2>Mountain Webcams</h2>
+        <p>Click any dark camera marker or directional field-of-view cone on the map (or choose a camera below) to inspect live pass and ski-area conditions.</p>
+        <div class="picker-list">
+          ${cameras
+            .map((c) => {
+              const rangeName = AVALANCHE_ZONE_BY_ID[c.zoneId]?.name || c.route || '';
+              const elev = Number.isFinite(c.elevationFt) ? ` · ${c.elevationFt.toLocaleString()} ft` : '';
+              return `
+                <button type="button" class="quick-point-btn" data-action="pick-webcam" data-cam-id="${escapeHtml(c.id)}">
+                  <span class="quick-point-name">${escapeHtml(c.name)}</span>
+                  <span class="quick-point-sub">${escapeHtml(rangeName)}${escapeHtml(elev)} · ${escapeHtml(c.provider || 'Webcam')}</span>
+                </button>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  const views = Array.isArray(cam.views) ? cam.views : [];
+  const activeView = views.find((v) => v.id === state.selectedViewId) || views[0] || null;
+  const rangeName = AVALANCHE_ZONE_BY_ID[cam.zoneId]?.name || '';
+  const elevText = Number.isFinite(cam.elevationFt) ? `${cam.elevationFt.toLocaleString()} ft` : '';
+  const metaLine = [cam.route, elevText, rangeName, cam.provider].filter(Boolean).join(' · ');
+
+  const viewPillsHtml =
+    views.length > 1
+      ? `<div class="webcam-views" role="group" aria-label="Camera directions">
+          ${views
+            .map((v) => {
+              const dirText =
+                v.bearingDeg != null && Number.isFinite(Number(v.bearingDeg))
+                  ? `${v.label} (${Math.round(Number(v.bearingDeg))}°)`
+                  : v.label;
+              const isAct = activeView && v.id === activeView.id;
+              return `<button type="button" class="webcam-view-btn ${isAct ? 'active' : ''}" data-action="pick-webcam-view" data-view-id="${escapeHtml(v.id)}" aria-pressed="${String(isAct)}">${escapeHtml(dirText)}</button>`;
+            })
+            .join('')}
+        </div>`
+      : '';
+
+  const sourceHref = safeHref(cam.sourceUrl) || '#';
+  let mediaHtml = '';
+  let actionsHtml = '';
+
+  if (activeView && activeView.type === 'iframe') {
+    const iframeUrl = safeHref(activeView.url);
+    mediaHtml = iframeUrl
+      ? `<div class="webcam-media-box">
+          <iframe class="webcam-iframe" src="${escapeHtml(iframeUrl)}" title="${escapeHtml(cam.name)} — ${escapeHtml(activeView.label)}" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-popups"></iframe>
+        </div>`
+      : `<div class="webcam-media-box"><div class="webcam-fallback"><span>Live webcam embed URL unavailable.</span></div></div>`;
+    actionsHtml = `
+      <div class="webcam-actions">
+        ${externalLinkHtml(cam.sourceUrl || activeView.url, 'Open Source Webcam Page ↗', 'class="btn-secondary" style="text-decoration:none;"')}
+      </div>
+    `;
+  } else if (activeView) {
+    const baseImgUrl = safeHref(activeView.url);
+    const bustedUrl = baseImgUrl
+      ? `${baseImgUrl}${baseImgUrl.includes('?') ? '&' : '?'}_cb=${state.webcamCacheBust || 1}`
+      : '';
+    const openLabel = cam.provider === 'WYDOT' ? 'Open Live Camera on WYDOT 511 ↗' : 'Open Source Webcam Page ↗';
+    mediaHtml = `
+      <div class="webcam-media-box">
+        ${
+          bustedUrl
+            ? `<img class="webcam-img" src="${escapeHtml(bustedUrl)}" alt="${escapeHtml(cam.name)} — ${escapeHtml(activeView.label)}" referrerpolicy="no-referrer" />`
+            : ''
+        }
+        <div class="webcam-fallback" ${bustedUrl ? 'hidden' : ''}>
+          <span>Live camera snapshot could not be loaded right now.</span>
+          ${sourceHref !== '#' ? externalLinkHtml(sourceHref, openLabel, 'class="btn-primary" style="text-decoration:none;"') : ''}
+        </div>
+      </div>
+    `;
+    actionsHtml = `
+      <div class="webcam-actions">
+        <button type="button" class="btn-primary" data-action="refresh-webcam">↻ Refresh</button>
+        ${externalLinkHtml(cam.sourceUrl, openLabel, 'class="btn-secondary" style="text-decoration:none;"')}
+      </div>
+    `;
+  }
+
+  dom.panelBody.innerHTML = `
+    <div class="webcam-head">
+      <div class="forecast-kicker">
+        <span class="kicker-pill">MOUNTAIN WEBCAM</span>
+        <span class="updated-stamp">${escapeHtml(cam.provider || 'Live Feed')}</span>
+      </div>
+      <h3 class="webcam-title">${escapeHtml(cam.name)}</h3>
+      <p class="webcam-meta">${escapeHtml(metaLine)}</p>
+    </div>
+    ${viewPillsHtml}
+    ${mediaHtml}
+    ${actionsHtml}
+  `;
+}
+
 function renderPanel() {
-  if (state.activePanelTab === 'zone') {
+  if (state.activePanelTab === 'snotel') {
+    renderSnotelPanel();
+  } else if (state.activePanelTab === 'webcam') {
+    renderWebcamPanel();
+  } else if (state.activePanelTab === 'zone') {
     renderZonePanel();
   } else {
     renderPointPanel();
@@ -1430,7 +2819,7 @@ dom.panelBody.addEventListener('click', (e) => {
       if (state.pinCoords) selectPoint(state.pinCoords.lat, state.pinCoords.lon, { fly: false, label: state.pinLabel });
       break;
     case 'retry-zone':
-      if (state.selectedZoneId) loadZoneForecast(state.selectedZoneId);
+      if (state.selectedNwsZoneId) loadZoneForecast(state.selectedNwsZoneId);
       break;
     case 'zoom-wyoming':
       zoomToWyoming();
@@ -1440,7 +2829,14 @@ dom.panelBody.addEventListener('click', (e) => {
       renderPanel();
       break;
     case 'jump-zone':
-      if (state.selectedZoneId) selectZone(state.selectedZoneId, { fly: false });
+      if (state.selectedEwaicZoneId) {
+        if (!state.features.zone && !state.features.avalanche) {
+          state.features.zone = true;
+          syncHeaderToggles();
+          syncDrawerTabs();
+        }
+        selectEwaicZone(state.selectedEwaicZoneId, { nwsZoneId: state.selectedNwsZoneId, fly: false });
+      }
       break;
     case 'subtab':
       state.pointSubTab = el.dataset.subtab;
@@ -1448,7 +2844,26 @@ dom.panelBody.addEventListener('click', (e) => {
       if (state.pointSubTab === 'hourly') loadHourly();
       break;
     case 'pick-zone':
-      selectZone(el.dataset.zoneId, { fly: true });
+      selectEwaicZone(el.dataset.ewaicZoneId, { fly: true });
+      break;
+    case 'pick-subzone':
+      selectNwsSubZone(el.dataset.nwsZoneId);
+      break;
+    case 'pick-snotel':
+      selectSnotelStation(el.dataset.triplet, { fly: true });
+      break;
+    case 'retry-snotel':
+      if (state.selectedSnotelTriplet) loadSnotelDetail(state.selectedSnotelTriplet);
+      break;
+    case 'pick-webcam':
+      selectWebcam(el.dataset.camId, null, { fly: true });
+      break;
+    case 'pick-webcam-view':
+      selectWebcamView(el.dataset.viewId);
+      break;
+    case 'refresh-webcam':
+      state.webcamCacheBust = Date.now();
+      renderPanel();
       break;
     case 'quick-point': {
       const loc = CURATED_LOCATIONS.find((l) => l.name === el.dataset.quickName);
@@ -1461,7 +2876,8 @@ dom.panelBody.addEventListener('click', (e) => {
       const props = zoneFeatureProps(z.zoneId);
       const lat = props ? props.centerLat : z.config.fallbackCenter[1];
       const lon = props ? props.centerLon : z.config.fallbackCenter[0];
-      selectPoint(lat, lon, { fly: true, zoom: 10.6, label: z.config.label });
+      const ewaicCfg = state.selectedEwaicZoneId ? AVALANCHE_ZONE_BY_ID[state.selectedEwaicZoneId] : null;
+      selectPoint(lat, lon, { fly: true, zoom: 10.6, label: ewaicCfg?.name || z.config.label });
       break;
     }
     case 'toggle-afd':
@@ -1476,12 +2892,38 @@ dom.panelBody.addEventListener('click', (e) => {
   }
 });
 
+/* Capture-phase image error handler for webcam snapshots (shows clean fallback panel without inline JS) */
+dom.panelBody.addEventListener(
+  'error',
+  (e) => {
+    const img = e.target;
+    if (!img || !img.classList?.contains('webcam-img')) return;
+    img.hidden = true;
+    const fb = img.parentElement?.querySelector('.webcam-fallback');
+    if (fb) fb.hidden = false;
+  },
+  true
+);
+
 /* ============================================================================
- * Wire Static Toolbar Controls
+ * Wire Static Toolbar & Portal Toggle Controls
  * ========================================================================== */
 
 dom.btnAllZones.addEventListener('click', () => {
+  state.selectedEwaicZoneId = null;
+  syncSelectedZoneFeatureState();
+  updateZoneChipHighlights();
   map?.fitBounds(REGION_PRESETS.all.bounds, { padding: REGION_PRESETS.all.padding, duration: 800 });
+  if (state.drawerOpen && state.activePanelTab === 'zone') {
+    if (state.features.zone) {
+      renderPanel();
+    } else if (state.features.point) {
+      setActivePanelTab('point');
+    } else {
+      // Avalanche ON alone on All Zones -> collapse drawer to show full-width shaded map
+      setDrawerOpen(false);
+    }
+  }
 });
 
 dom.toggle3dBtn.addEventListener('click', toggle3dTerrain);
@@ -1493,16 +2935,30 @@ dom.centerPinBtn.addEventListener('click', () => {
   }
 });
 
-dom.tabPoint.addEventListener('click', () => setActivePanelTab('point'));
-dom.tabZone.addEventListener('click', () => setActivePanelTab('zone'));
+dom.tabPoint.addEventListener('click', () => openDrawer('point'));
+dom.tabZone.addEventListener('click', () => openDrawer('zone'));
+dom.tabSnotel?.addEventListener('click', () => openDrawer('snotel'));
+dom.tabWebcam?.addEventListener('click', () => openDrawer('webcam'));
+dom.drawerCloseBtn.addEventListener('click', closeDrawer);
+
+dom.toggleAvalanche.addEventListener('click', () => setAvalancheEnabled(!state.features.avalanche));
+dom.toggleSnotel?.addEventListener('click', () => setSnotelEnabled(!state.features.snotel));
+dom.toggleWebcams?.addEventListener('click', () => setWebcamsEnabled(!state.features.webcams));
+dom.togglePoint.addEventListener('click', () => setPointEnabled(!state.features.point));
+dom.toggleZone.addEventListener('click', () => setZoneEnabled(!state.features.zone));
+
+dom.snotelLabelMode?.addEventListener('change', () => {
+  state.snotelLabelMode = dom.snotelLabelMode.value || 'depth';
+  if (map && map.isStyleLoaded()) addOrRefreshSnotelLayers();
+});
 
 /* ============================================================================
- * Mode Switch: NWS Forecasts (default) | Forecast Loops (lazy-loaded module)
+ * Forecast Loops (lazy-loaded module, independent toggle)
  * ========================================================================== */
 
 let modelCtl = null;
 let modelCtlPromise = null;
-let modeSeq = 0;
+let loopsSeq = 0;
 
 async function ensureModelController() {
   if (modelCtl) return modelCtl;
@@ -1525,17 +2981,15 @@ async function ensureModelController() {
   return modelCtlPromise;
 }
 
-async function setMode(mode) {
-  const seq = ++modeSeq;
-  state.mode = mode === 'models' ? 'models' : 'nws';
-  const isModels = state.mode === 'models';
-  dom.modeNws.classList.toggle('active', !isModels);
-  dom.modeModels.classList.toggle('active', isModels);
-  dom.modeNws.setAttribute('aria-pressed', String(!isModels));
-  dom.modeModels.setAttribute('aria-pressed', String(isModels));
-  document.body.classList.toggle('mode-models', isModels);
+async function setLoopsEnabled(enabled) {
+  const seq = ++loopsSeq;
+  state.features.loops = Boolean(enabled);
+  document.body.classList.toggle('mode-models', state.features.loops);
+  syncHeaderToggles();
+  updateAvalancheLegend();
+  applyZoneLayerPaint();
 
-  if (isModels) {
+  if (state.features.loops) {
     if (!map) {
       dom.modelBar.hidden = false;
       dom.modelBar.textContent = 'Forecast loops need the map, which could not load.';
@@ -1543,12 +2997,13 @@ async function setMode(mode) {
     }
     try {
       const ctl = await ensureModelController();
-      if (seq !== modeSeq || state.mode !== 'models') return;
+      if (seq !== loopsSeq || !state.features.loops) return;
       await ctl.attach();
-      if (seq !== modeSeq || state.mode !== 'models') return;
+      if (seq !== loopsSeq || !state.features.loops) return;
       if (state.pinCoords && ctl.isAttached()) {
         ctl.sampleAt({ lng: state.pinCoords.lon, lat: state.pinCoords.lat });
       }
+      resizeMapSmooth();
     } catch (err) {
       console.warn('Forecast Loops failed to load:', err);
       dom.modelBar.hidden = false;
@@ -1558,11 +3013,11 @@ async function setMode(mode) {
     modelCtl?.detach();
     dom.modelBar.hidden = true;
     dom.modelBar.textContent = '';
+    resizeMapSmooth();
   }
 }
 
-dom.modeNws.addEventListener('click', () => setMode('nws'));
-dom.modeModels.addEventListener('click', () => setMode('models'));
+dom.toggleLoops.addEventListener('click', () => setLoopsEnabled(!state.features.loops));
 
 /* ============================================================================
  * Iframe Auto-Height (postMessage to the embedding page; no-op unless embedded)
@@ -1582,49 +3037,70 @@ function setupEmbedAutoHeight() {
     lastHeight = height;
     window.parent.postMessage({ type: 'ewaic-weather-resize', height }, '*');
   };
-
-  new ResizeObserver(() => {
+  notifyEmbedHeight = () => {
     if (!frame) frame = requestAnimationFrame(post);
-  }).observe(moduleEl);
+  };
+
+  new ResizeObserver(notifyEmbedHeight).observe(moduleEl);
   post();
 }
 
 /* ============================================================================
- * Boot Sequence: Load 5 NWS Zone Polygons + Active Alerts + URL Deep Links
+ * Boot Sequence: Load Official Avalanche.org Zones + Silent NWS Polygons + Alerts
  * ========================================================================== */
 
 async function bootstrap() {
+  syncPointMarkerVisibility();
+  syncHeaderToggles();
+  syncDrawerTabs();
+  updateAvalancheLegend();
+  updateSnotelBar();
   renderZoneChips();
   renderPanel();
   setupEmbedAutoHeight();
 
-  const [geoRes, alertsRes] = await Promise.allSettled([fetchAllZoneGeometries(), fetchAllZoneAlerts()]);
+  const [avRes, nwsGeoRes, alertsRes] = await Promise.allSettled([
+    fetchAvalancheZones(),
+    fetchAllZoneGeometries(),
+    fetchAllZoneAlerts()
+  ]);
 
   if (alertsRes.status === 'fulfilled') {
     state.allZoneAlerts = alertsRes.value;
-    renderZoneChips();
   }
 
-  if (geoRes.status === 'fulfilled') {
-    state.zoneGeo = geoRes.value;
-    state.featureIdByZone = {};
-    for (const f of state.zoneGeo.polygons.features) {
-      state.featureIdByZone[f.properties.zoneId] = f.id;
-    }
+  if (nwsGeoRes.status === 'fulfilled') {
+    state.nwsZoneGeo = nwsGeoRes.value;
+  }
 
+  if (avRes.status === 'fulfilled') {
+    state.avalancheData = avRes.value;
+    indexAvalancheGeo(avRes.value);
     if (map) {
       if (map.isStyleLoaded()) addOrRefreshZoneLayers();
       else map.once('load', addOrRefreshZoneLayers);
     }
   }
 
-  // Handle optional URL deep-link parameters (?zone=WYZ114 or ?lat=...&lon=...)
-  const initZone = params.get('zone')?.toUpperCase();
+  renderZoneChips();
+
+  // Handle optional URL deep-link parameters (?zone=big-horns|WYZ114 or ?lat=...&lon=...)
+  const rawZone = params.get('zone')?.trim();
   const initLat = Number(params.get('lat'));
   const initLon = Number(params.get('lon'));
 
-  if (initZone && ZONE_BY_ID[initZone]) {
-    selectZone(initZone, { fly: true });
+  if (rawZone) {
+    const lower = rawZone.toLowerCase();
+    const upper = rawZone.toUpperCase();
+    if (!state.features.avalanche) state.features.zone = true;
+    syncHeaderToggles();
+    syncDrawerTabs();
+    if (AVALANCHE_ZONE_BY_ID[lower]) {
+      selectEwaicZone(lower, { fly: true });
+    } else if (ZONE_BY_ID[upper]) {
+      const parent = getEwaicZoneForNwsZone(upper);
+      if (parent) selectEwaicZone(parent.id, { nwsZoneId: upper, fly: true });
+    }
   } else if (params.has('lat') && params.has('lon') && Number.isFinite(initLat) && Number.isFinite(initLon)) {
     selectPoint(initLat, initLon, { fly: true, zoom: 11.2 });
   } else {
@@ -1633,4 +3109,6 @@ async function bootstrap() {
 }
 
 bootstrap();
-if (state.mode === 'models') setMode('models');
+if (state.features.loops) setLoopsEnabled(true);
+if (state.features.snotel) setSnotelEnabled(true);
+if (state.features.webcams) setWebcamsEnabled(true);

@@ -170,3 +170,84 @@ export const BRAND_COLORS = {
 // Model Loops (HRRR-derived value-encoded PNG frames + manifest.json)
 export const MODEL_DATA_BASE_URL = 'https://dubjay.github.io/model-data';
 export const MODEL_SAMPLE_BASE_URL = './model-data-sample';
+
+// Avalanche.org (NAC) EWYAIX Forecast Zones & Danger Scale
+export const AVALANCHE_CENTER_ID = 'EWYAIX';
+export const AVALANCHE_MAP_LAYER_URL = `https://api.avalanche.org/v2/public/products/map-layer/${AVALANCHE_CENTER_ID}`;
+export const AVALANCHE_PRODUCTS_URL = `https://api.avalanche.org/v2/public/products?avalanche_center_id=${AVALANCHE_CENTER_ID}`;
+export const AVALANCHE_FALLBACK_GEOJSON_URL = './data/ewaic-zones.geojson';
+
+export const AVALANCHE_DANGER_SCALE = {
+  1: { level: 1, key: 'low', label: 'Low', color: '#50B848', textColor: '#FFFFFF' },
+  2: { level: 2, key: 'moderate', label: 'Moderate', color: '#FFF200', textColor: '#111111' },
+  3: { level: 3, key: 'considerable', label: 'Considerable', color: '#F7941E', textColor: '#111111' },
+  4: { level: 4, key: 'high', label: 'High', color: '#ED1C24', textColor: '#FFFFFF' },
+  5: { level: 5, key: 'extreme', label: 'Extreme', color: '#231F20', textColor: '#FFFFFF' },
+  '-1': { level: -1, key: 'no-rating', label: 'No Rating', color: '#888888', textColor: '#FFFFFF' }
+};
+
+/**
+ * The 3 EWAIC Avalanche.org (EWYAIX) forecast zones mapped to their underlying
+ * NWS public forecast zones. (Existing EWAIC_ZONES export above is kept intact
+ * for the 5 NWS zones consumed by nws-client.js and app.js.)
+ */
+export const AVALANCHE_ZONES = [
+  {
+    id: 'big-horns',
+    nacId: 3050,
+    name: 'Big Horns',
+    shortName: 'Big Horns',
+    forecastUrl: 'https://ewyoavalanche.org/forecasts/avalanche/big-horns',
+    fallbackCenter: [-107.35, 44.48],
+    nwsZones: [
+      { id: 'WYZ008', label: 'West', name: 'West Bighorns' },
+      { id: 'WYZ198', label: 'Northeast', name: 'Northeast Bighorns' },
+      { id: 'WYZ009', label: 'Southeast', name: 'Southeast Bighorns' }
+    ],
+    defaultNwsZone: 'WYZ008'
+  },
+  {
+    id: 'snowy-range',
+    nacId: 3052,
+    name: 'Snowy Range',
+    shortName: 'Snowy Range',
+    forecastUrl: 'https://ewyoavalanche.org/forecasts/avalanche/snowy-range',
+    fallbackCenter: [-106.27, 41.35],
+    nwsZones: [
+      { id: 'WYZ114', label: 'Snowy Range', name: 'Snowy Range' }
+    ],
+    defaultNwsZone: 'WYZ114'
+  },
+  {
+    id: 'sierra-madre',
+    nacId: 3051,
+    name: 'Sierra Madre',
+    shortName: 'Sierra Madre',
+    forecastUrl: 'https://ewyoavalanche.org/forecasts/avalanche/sierra-madre',
+    fallbackCenter: [-107.03, 41.18],
+    nwsZones: [
+      { id: 'WYZ112', label: 'Sierra Madre', name: 'Sierra Madre Mtns' }
+    ],
+    defaultNwsZone: 'WYZ112'
+  }
+];
+
+export const AVALANCHE_ZONE_BY_ID = Object.fromEntries(AVALANCHE_ZONES.map((z) => [z.id, z]));
+export const EWAIC_ZONE_BY_ID = AVALANCHE_ZONE_BY_ID;
+export const EWAIC_ZONE_BY_NAC_ID = Object.fromEntries(AVALANCHE_ZONES.map((z) => [z.nacId, z]));
+
+const _NWS_TO_EWAIC_ZONE = Object.fromEntries(
+  AVALANCHE_ZONES.flatMap((z) => z.nwsZones.map((nz) => [nz.id.toUpperCase(), z]))
+);
+
+export function getEwaicZoneForNwsZone(nwsZoneId) {
+  if (!nwsZoneId) return null;
+  return _NWS_TO_EWAIC_ZONE[String(nwsZoneId).trim().toUpperCase()] || null;
+}
+
+// NRCS SNOTEL Telemetry & Mountain-Pass Webcams
+export const SNOTEL_STATIONS_URL = './data/snotel-stations.json';
+export const SNOTEL_API_BASE = 'https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1';
+export const SNOTEL_LIVE_URL = 'https://dubjay.github.io/model-data/snotel.json';
+export const WEBCAMS_LIVE_URL = 'https://dubjay.github.io/model-data/webcams.json';
+export const WEBCAMS_FALLBACK_URL = './data/webcams.json';

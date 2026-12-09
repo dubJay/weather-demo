@@ -1821,3 +1821,848 @@ body.is-embed .weather-module {
   .ml-readout-slot { padding: 4px 8px; }
   .ml-readout-val { font-size: 12px; }
 }
+
+/* ============================================================================
+ * EWAIC GIS Portal: Header Toggles, Collapsible Drawer & Avalanche Overlay
+ * ========================================================================== */
+
+.portal-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.portal-toggle {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font: 700 12.5px/1 var(--font-sans);
+  padding: 7px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.portal-toggle:hover {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.48);
+}
+
+.portal-toggle.active,
+.portal-toggle[aria-pressed='true'] {
+  background: var(--brand-orange);
+  border-color: var(--brand-orange);
+  color: #ffffff;
+}
+
+.portal-toggle:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+/* Live NAC danger dot inside Forecast Zone chips */
+.zone-chip-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: 0 0 9px;
+  border: 1px solid rgba(34, 19, 11, 0.25);
+  display: inline-block;
+}
+
+.zone-chip.active .zone-chip-dot {
+  border-color: rgba(255, 255, 255, 0.65);
+}
+
+/* Compact Avalanche Danger Scale Legend Bar */
+.avalanche-legend {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 8px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.avalanche-legend[hidden] {
+  display: none;
+}
+
+.avalanche-legend-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.av-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.av-swatch i {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  border: 1px solid rgba(34, 19, 11, 0.25);
+  display: inline-block;
+}
+
+.av-outline-note {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--brand-orange-tint);
+  border: 1px solid var(--brand-orange-tint-border);
+  color: var(--brand-rust);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.av-outline-note[hidden] {
+  display: none;
+}
+
+.av-legend-source {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+/* Map-first collapsible right drawer */
+.weather-grid.drawer-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.weather-grid.drawer-collapsed .map-column {
+  border-right: none;
+}
+
+.forecast-column[hidden] {
+  display: none;
+}
+
+.drawer-close-btn {
+  appearance: none;
+  margin-left: auto;
+  align-self: center;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font: 700 20px/1 var(--font-sans);
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.drawer-close-btn:hover {
+  background: var(--brand-orange-tint);
+  border-color: var(--brand-orange-tint-border);
+  color: var(--brand-espresso);
+}
+
+.drawer-close-btn:focus-visible {
+  outline: 2px solid var(--brand-orange);
+  outline-offset: 1px;
+}
+
+/* Avalanche Conditions Card inside Zone Forecast drawer */
+.av-card {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.av-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.av-card-kicker {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.av-danger-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  border: 1px solid rgba(34, 19, 11, 0.18);
+}
+
+.av-warning-banner {
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-left: 4px solid #ed1c24;
+  color: #991b1b;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.av-card-body {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.av-card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.av-card-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.av-card-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 11px;
+  border-radius: var(--radius-md);
+  background: var(--brand-espresso);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 0.15s ease;
+}
+
+.av-card-link:hover {
+  background: var(--brand-orange);
+}
+
+/* Segmented NWS Sub-Zone Selector (Big Horns: West | Northeast | Southeast) */
+.subzone-switcher {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-strong);
+  margin: 8px 0 12px;
+}
+
+.subzone-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 700 12.5px/1 var(--font-sans);
+  padding: 6px 12px;
+  border-radius: calc(var(--radius-md) - 2px);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.subzone-btn:hover {
+  background: var(--brand-orange-tint);
+  color: var(--brand-espresso);
+}
+
+.subzone-btn.active {
+  background: var(--brand-orange);
+  color: #ffffff;
+}
+
+@media (max-width: 640px) {
+  .portal-toggle {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  .avalanche-legend {
+    padding: 8px 12px;
+  }
+  .av-legend-source {
+    margin-left: 0;
+  }
+}
+
+/* ============================================================================
+ * Dark Header Zone Pills + Grouped Feature Toggle Strip (CONDITIONS | WEATHER)
+ * ========================================================================== */
+
+.zone-chip-group-dark .zone-divider {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.zone-chip-group-dark .zone-chip {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+.zone-chip-group-dark .zone-chip:hover {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.6);
+  color: #ffffff;
+}
+
+.zone-chip-group-dark .zone-chip-reset {
+  background: transparent;
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.35);
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.zone-chip-group-dark .zone-chip-reset.active,
+.zone-chip-group-dark .zone-chip.active {
+  background: var(--brand-orange);
+  border-color: var(--brand-orange);
+  border-style: solid;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+}
+
+.zone-chip-group-dark .zone-chip-dot {
+  border-color: rgba(255, 255, 255, 0.7);
+}
+
+.zone-chip-group-dark .zone-chip.active .zone-chip-alert {
+  background: var(--brand-espresso);
+  color: #ffffff;
+}
+
+/* Second Strip: Grouped Feature Pills */
+.feature-strip {
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.feature-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.feature-group-label {
+  font-size: 10.5px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  margin-right: 2px;
+}
+
+.feature-group-divider {
+  width: 1px;
+  height: 22px;
+  background: var(--border-strong);
+}
+
+.feature-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  color: var(--text-secondary);
+  font: 700 12.5px/1 var(--font-sans);
+  padding: 6px 12px 6px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.feature-pill:hover {
+  border-color: var(--brand-orange);
+  background: var(--brand-orange-tint);
+  color: var(--brand-espresso);
+}
+
+.feature-pill:focus-visible {
+  outline: 2px solid var(--brand-orange);
+  outline-offset: 2px;
+}
+
+.fp-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid var(--text-muted);
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 14px;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.feature-pill.active,
+.feature-pill[aria-pressed='true'] {
+  background: var(--brand-orange);
+  border-color: var(--brand-orange);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(242, 101, 17, 0.34);
+}
+
+.feature-pill.active:hover,
+.feature-pill[aria-pressed='true']:hover {
+  background: var(--brand-orange-hover);
+  border-color: var(--brand-orange-hover);
+  color: #ffffff;
+}
+
+.feature-pill.active .fp-dot,
+.feature-pill[aria-pressed='true'] .fp-dot {
+  border-color: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.feature-pill.active .fp-dot::before,
+.feature-pill[aria-pressed='true'] .fp-dot::before {
+  content: '✓';
+}
+
+.search-bar-wrap[hidden],
+.panel-tab[hidden] {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .feature-strip {
+    padding: 9px 12px;
+    gap: 8px 10px;
+  }
+  .feature-group-divider {
+    display: none;
+  }
+  .feature-pill {
+    padding: 6px 10px 6px 8px;
+    font-size: 12px;
+  }
+}
+
+/* ============================================================================
+ * SNOTEL Telemetry & Webcams Drawer Views
+ * ========================================================================== */
+
+.snotel-head,
+.webcam-head {
+  margin-bottom: 12px;
+}
+
+.snotel-title,
+.webcam-title {
+  margin: 6px 0 3px;
+  font-size: 18px;
+  font-weight: 900;
+  color: var(--brand-espresso);
+  line-height: 1.25;
+}
+
+.snotel-meta,
+.webcam-meta {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.snotel-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.snotel-kpi {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.snotel-kpi-label {
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.snotel-kpi-val {
+  font-size: 17px;
+  font-weight: 900;
+  color: var(--brand-espresso);
+  line-height: 1.2;
+}
+
+.snotel-kpi-sub {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.snotel-delta {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: rgba(34, 19, 11, 0.08);
+  color: var(--text-secondary);
+}
+
+.snotel-delta.pos {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.snotel-delta.neg {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.snotel-chart-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+
+.snotel-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--brand-espresso);
+}
+
+.snotel-chart-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.snotel-chart-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+.snotel-svg {
+  width: 100%;
+  height: 82px;
+  display: block;
+}
+
+.snotel-table-wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow-x: auto;
+  margin-bottom: 12px;
+}
+
+.snotel-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.snotel-table th {
+  background: var(--brand-espresso-mid);
+  color: #ffffff;
+  text-align: left;
+  padding: 6px 8px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.snotel-table td {
+  padding: 5px 8px;
+  border-top: 1px solid var(--border);
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.snotel-table td span {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+/* Webcams Drawer */
+.webcam-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.webcam-view-btn {
+  appearance: none;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font: 700 12px/1 var(--font-sans);
+  padding: 6px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.webcam-view-btn:hover {
+  border-color: var(--brand-orange);
+  background: var(--brand-orange-tint);
+  color: var(--brand-espresso);
+}
+
+.webcam-view-btn.active {
+  background: var(--brand-orange);
+  border-color: var(--brand-orange);
+  color: #ffffff;
+}
+
+.webcam-media-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background: #140c07;
+  margin-bottom: 10px;
+}
+
+.webcam-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.webcam-img[hidden] {
+  display: none;
+}
+
+.webcam-iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.webcam-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  text-align: center;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.webcam-fallback[hidden] {
+  display: none;
+}
+
+.webcam-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 440px;
+  overflow-y: auto;
+}
+
+/* SNOTEL Map Label Dropdown Strip */
+.snotel-bar {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 7px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.snotel-bar[hidden] {
+  display: none;
+}
+
+.snotel-bar-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.snotel-bar-label {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.snotel-bar-select {
+  font: 700 12.5px/1.2 var(--font-sans);
+  color: var(--text-primary);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 5px 10px;
+  cursor: pointer;
+}
+
+.snotel-bar-select:focus-visible {
+  outline: 2px solid var(--brand-orange);
+  outline-offset: 1px;
+}
+
+/* SNOTEL KPI sample timestamp + Air Temp Min / Avg / Max breakdown */
+.snotel-kpi-time {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+  line-height: 1.25;
+}
+
+.snotel-temp-range-label {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid var(--border);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.snotel-temp-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.snotel-temp-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.snotel-temp-stat em {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.snotel-temp-stat b {
+  font-size: 12.5px;
+  font-weight: 900;
+  color: var(--brand-espresso);
+}
+
+.snotel-temp-stat span {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+/* Compact stacked dual-unit cells for 6-column SNOTEL 7-day table */
+.snotel-table-compact th,
+.snotel-table-compact td {
+  padding: 5px 6px;
+  font-size: 11.5px;
+  line-height: 1.25;
+}
+
+.snotel-table-compact td span {
+  display: block;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+@media (max-width: 640px) {
+  .snotel-bar {
+    padding: 7px 12px;
+  }
+}

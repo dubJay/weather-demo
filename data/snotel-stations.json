@@ -1,0 +1,322 @@
+[
+  {
+    "triplet": "512:WY:SNTL",
+    "name": "Hanson Sawmill",
+    "elevationFt": 8360,
+    "lat": 44.25602,
+    "lon": -106.97983,
+    "zoneId": "big-horns",
+    "state": "WY",
+    "county": "Johnson"
+  },
+  {
+    "triplet": "1132:WY:SNTL",
+    "name": "Soldier Park",
+    "elevationFt": 8680,
+    "lat": 44.34847,
+    "lon": -107.0136,
+    "zoneId": "big-horns",
+    "state": "WY",
+    "county": "Johnson"
+  },
+  {
+    "triplet": "402:WY:SNTL",
+    "name": "Cloud Peak Reservoir",
+    "elevationFt": 9830,
+    "lat": 44.40328,
+    "lon": -107.06074,
+    "zoneId": "big-horns",
+    "state": "WY",
+    "county": "Johnson"
+  },
+  {
+    "triplet": "325:WY:SNTL",
+    "name": "Bear Trap Meadow",
+    "elevationFt": 8200,
+    "lat": 43.88743,
+    "lon": -107.06135,
+    "zoneId": "big-horns",
+    "state": "WY",
+    "county": "Johnson"
+  },
+  {
+    "triplet": "703:WY:SNTL",
+    "name": "Powder River Pass",
+    "elevationFt": 9480,
+    "lat": 44.16188,
+    "lon": -107.12622,
+    "zoneId": "big-horns",
+    "state": "WY",
+    "county": "Johnson"
+  },
+  {
+    "triplet": "1131:WY:SNTL",
+    "name": "Little Goose",
+    "elevationFt": 8560,
+    "lat": 44.54315,
+    "lon": -107.17865,
+    "zoneId": "big-horns",
+    "state": "WY",
+    "county": "Johnson"
+  },
+  {
+    "triplet": "625:WY:SNTL",
+    "name": "Middle Powder",
+    "elevationFt": 7760,
+    "lat": 43.62733,
+    "lon": -107.18152,
+    "zoneId": "big-horns",
+    "state": "WY",
+    "county": "Washakie"
+  },
+  {
+    "triplet": "931:WY:SNTL",
+    "name": "Big Goose",
+    "elevationFt": 8010,
+    "lat": 44.57922,
+    "lon": -107.20068,
+    "zoneId": "big-horns",
+    "state": "WY",
+    "county": "Sheridan"
+  },
+  {
+    "triplet": "501:WY:SNTL",
+    "name": "Grave Springs",
+    "elevationFt": 8560,
+    "lat": 43.46643,
+    "lon": -107.23977,
+    "zoneId": "big-horns",
+    "state": "WY",
+    "county": "Natrona"
+  },
+  {
+    "triplet": "451:WY:SNTL",
+    "name": "Dome Lake",
+    "elevationFt": 8890,
+    "lat": 44.57462,
+    "lon": -107.29537,
+    "zoneId": "big-horns",
+    "state": "WY",
+    "county": "Sheridan"
+  },
+  {
+    "triplet": "798:WY:SNTL",
+    "name": "Sucker Creek",
+    "elevationFt": 8840,
+    "lat": 44.72279,
+    "lon": -107.40035,
+    "zoneId": "big-horns",
+    "state": "WY",
+    "county": "Sheridan"
+  },
+  {
+    "triplet": "818:WY:SNTL",
+    "name": "Tie Creek",
+    "elevationFt": 7050,
+    "lat": 44.81243,
+    "lon": -107.41017,
+    "zoneId": "big-horns",
+    "state": "WY",
+    "county": "Sheridan"
+  },
+  {
+    "triplet": "751:WY:SNTL",
+    "name": "Shell Creek",
+    "elevationFt": 9570,
+    "lat": 44.50012,
+    "lon": -107.42947,
+    "zoneId": "big-horns",
+    "state": "WY",
+    "county": "Big Horn"
+  },
+  {
+    "triplet": "377:WY:SNTL",
+    "name": "Burgess Junction",
+    "elevationFt": 7910,
+    "lat": 44.78765,
+    "lon": -107.52917,
+    "zoneId": "big-horns",
+    "state": "WY",
+    "county": "Sheridan"
+  },
+  {
+    "triplet": "358:WY:SNTL",
+    "name": "Bone Springs Div",
+    "elevationFt": 9340,
+    "lat": 44.67881,
+    "lon": -107.5811,
+    "zoneId": "big-horns",
+    "state": "WY",
+    "county": "Sheridan"
+  },
+  {
+    "triplet": "309:WY:SNTL",
+    "name": "Bald Mtn.",
+    "elevationFt": 9360,
+    "lat": 44.80061,
+    "lon": -107.84428,
+    "zoneId": "big-horns",
+    "state": "WY",
+    "county": "Big Horn"
+  },
+  {
+    "triplet": "718:CO:SNTL",
+    "name": "Roach",
+    "elevationFt": 9710,
+    "lat": 40.87498,
+    "lon": -106.04675,
+    "zoneId": "snowy-range",
+    "state": "CO",
+    "county": "Larimer"
+  },
+  {
+    "triplet": "367:WY:SNTL",
+    "name": "Brooklyn Lake",
+    "elevationFt": 10250,
+    "lat": 41.36038,
+    "lon": -106.23038,
+    "zoneId": "snowy-range",
+    "state": "WY",
+    "county": "Albany"
+  },
+  {
+    "triplet": "1046:WY:SNTL",
+    "name": "Cinnabar Park",
+    "elevationFt": 9670,
+    "lat": 41.23843,
+    "lon": -106.23101,
+    "zoneId": "snowy-range",
+    "state": "WY",
+    "county": "Albany"
+  },
+  {
+    "triplet": "731:WY:SNTL",
+    "name": "Sand Lake",
+    "elevationFt": 10080,
+    "lat": 41.4625,
+    "lon": -106.281,
+    "zoneId": "snowy-range",
+    "state": "WY",
+    "county": "Carbon"
+  },
+  {
+    "triplet": "1196:WY:SNTL",
+    "name": "Med Bow",
+    "elevationFt": 10500,
+    "lat": 41.37833,
+    "lon": -106.34697,
+    "zoneId": "snowy-range",
+    "state": "WY",
+    "county": "Carbon"
+  },
+  {
+    "triplet": "668:WY:SNTL",
+    "name": "North French Creek",
+    "elevationFt": 10150,
+    "lat": 41.33087,
+    "lon": -106.37558,
+    "zoneId": "snowy-range",
+    "state": "WY",
+    "county": "Carbon"
+  },
+  {
+    "triplet": "772:WY:SNTL",
+    "name": "South Brush Creek",
+    "elevationFt": 8480,
+    "lat": 41.3295,
+    "lon": -106.5025,
+    "zoneId": "snowy-range",
+    "state": "WY",
+    "county": "Carbon"
+  },
+  {
+    "triplet": "1119:WY:SNTL",
+    "name": "Blackhall Mtn",
+    "elevationFt": 9830,
+    "lat": 41.05623,
+    "lon": -106.714,
+    "zoneId": "sierra-madre",
+    "state": "WY",
+    "county": "Carbon"
+  },
+  {
+    "triplet": "859:WY:SNTL",
+    "name": "Whiskey Park",
+    "elevationFt": 8950,
+    "lat": 41.00368,
+    "lon": -106.90795,
+    "zoneId": "sierra-madre",
+    "state": "WY",
+    "county": "Carbon"
+  },
+  {
+    "triplet": "852:WY:SNTL",
+    "name": "Webber Springs",
+    "elevationFt": 9250,
+    "lat": 41.1591,
+    "lon": -106.92809,
+    "zoneId": "sierra-madre",
+    "state": "WY",
+    "county": "Carbon"
+  },
+  {
+    "triplet": "1047:WY:SNTL",
+    "name": "Little Snake River",
+    "elevationFt": 8930,
+    "lat": 41.07051,
+    "lon": -106.94284,
+    "zoneId": "sierra-madre",
+    "state": "WY",
+    "county": "Carbon"
+  },
+  {
+    "triplet": "673:WY:SNTL",
+    "name": "Old Battle",
+    "elevationFt": 9840,
+    "lat": 41.15426,
+    "lon": -106.96926,
+    "zoneId": "sierra-madre",
+    "state": "WY",
+    "county": "Carbon"
+  },
+  {
+    "triplet": "449:WY:SNTL",
+    "name": "Divide Peak",
+    "elevationFt": 8700,
+    "lat": 41.30399,
+    "lon": -107.15255,
+    "zoneId": "sierra-madre",
+    "state": "WY",
+    "county": "Carbon"
+  },
+  {
+    "triplet": "732:WY:SNTL",
+    "name": "Sandstone RS",
+    "elevationFt": 8150,
+    "lat": 41.11179,
+    "lon": -107.17043,
+    "zoneId": "sierra-madre",
+    "state": "WY",
+    "county": "Carbon"
+  },
+  {
+    "triplet": "1015:WY:SNTL",
+    "name": "Sage Creek Basin",
+    "elevationFt": 7830,
+    "lat": 41.40107,
+    "lon": -107.2574,
+    "zoneId": "sierra-madre",
+    "state": "WY",
+    "county": "Carbon"
+  },
+  {
+    "triplet": "317:WY:SNTL",
+    "name": "Battle Mountain",
+    "elevationFt": 7460,
+    "lat": 41.05402,
+    "lon": -107.26674,
+    "zoneId": "sierra-madre",
+    "state": "WY",
+    "county": "Carbon"
+  }
+]

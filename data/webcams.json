@@ -1,0 +1,582 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-09T18:53:15Z",
+  "cameras": [
+    {
+      "id": "wydot-us14-antelope-butte",
+      "name": "US-14 Antelope Butte",
+      "route": "US-14",
+      "milepost": 35.07,
+      "provider": "WYDOT",
+      "zoneId": "big-horns",
+      "lat": 44.61403,
+      "lon": -107.52161,
+      "elevationFt": 8380,
+      "sourceUrl": "https://www.wyoroad.info/pls/Browse/WRR.Cameras",
+      "views": [
+        {
+          "id": "wydot-us14-antelope-butte-south",
+          "label": "South",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMStYZ0plWm1yTTVzenIyQkJGUmJjeStmMkVPcHFSK2kzTDVtd0pjQlZabHVBM0o3NzJQWUpVc1ZtcnJNQ09QWTNJeGE2aUlCTDhoaG9VWVNtdU8yZmRuSFV1RiswRmpzVmM9",
+          "bearingDeg": 182.0,
+          "fovDeg": 56.0,
+          "rangeKm": 1.4,
+          "pitchDeg": -7.5
+        },
+        {
+          "id": "wydot-us14-antelope-butte-north",
+          "label": "North",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMSszeDNjZFRqMk9KOXk1WHgxMDRRbVFqMUxIbHl5Tk1Ec1dTM2ovQ0luR1VVY2hEMW43THVUaWFPMU93MEd3bUl5T01oUFlueldDaFZnd1dKc3VwcmgwTW1naHczTUV1WjA9",
+          "bearingDeg": 12.0,
+          "fovDeg": 48.0,
+          "rangeKm": 1.8,
+          "pitchDeg": -9.5
+        },
+        {
+          "id": "wydot-us14-antelope-butte-road-surface",
+          "label": "Road Surface",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMSt4TzFGeVMyeEFCcDVLWUVlVkcvNDNYR1k5a01DR1Y1aVlhdDlyaXlFQTV0aG9NaGdublgxWVhWVmpPU3RtbUswc21hNWZGT0NUWnU1dzhma3lYWG5sbnNQbnpPdGdnNHdmY2dlYkxXQXNtOTliM3c0SVdvclA=",
+          "bearingDeg": null,
+          "fovDeg": 55,
+          "rangeKm": 4.5
+        }
+      ]
+    },
+    {
+      "id": "wydot-us14-granite-pass",
+      "name": "US-14 Granite Pass",
+      "route": "US-14",
+      "milepost": 38.95,
+      "provider": "WYDOT",
+      "zoneId": "big-horns",
+      "lat": 44.65264,
+      "lon": -107.49686,
+      "elevationFt": 9033,
+      "sourceUrl": "https://www.wyoroad.info/pls/Browse/WRR.Cameras",
+      "views": [
+        {
+          "id": "wydot-us14-granite-pass-southwest",
+          "label": "Southwest",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMStocjZscmFRWGx3UUhsRzVRR291bG1SRVBXRkRsRkQvSmgzN2YvbFE0QjA3SnVUWGd1M0w0VThEdE1iZmdHWVZFcUZ1ZTlQWmc3Tm1YTWtWLzJtbWR3RlMxeWZVaTAveHc9",
+          "bearingDeg": 198.0,
+          "fovDeg": 54.0,
+          "rangeKm": 1.2,
+          "pitchDeg": -6.5
+        },
+        {
+          "id": "wydot-us14-granite-pass-northeast",
+          "label": "Northeast",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMS80U1VXeFpJUnpuUTJsa3N5dWtVNDl3dFl5UzJFUFFyN3JTWmFvQ1R3OXF2SlIyVC91ZENnRVY5dkkyanoxMnRRREhZWjlMZXJOam9BcC9uQitoVFNZNTNmSzluRmVxemc9",
+          "bearingDeg": 14.0,
+          "fovDeg": 54.0,
+          "rangeKm": 3.3,
+          "pitchDeg": -8.0
+        },
+        {
+          "id": "wydot-us14-granite-pass-road-surface",
+          "label": "Road Surface",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMTg0c2l4Nm9iN09RV3N1V1ZjUGFBOXMvd3lxSU5SK2E2eGtXaUtkV1pyRGFXRkhOQ2ZRb3R6cDJqcVpJdjJSR2w2QUM5MnZIMFc4R1h6VEE0RDZPZm1hMVZPN3EvVVJ0dW89",
+          "bearingDeg": null,
+          "fovDeg": 55,
+          "rangeKm": 4.5
+        }
+      ]
+    },
+    {
+      "id": "wydot-us14-burgess-jct",
+      "name": "US-14 Burgess Junction",
+      "route": "US-14",
+      "milepost": 47.75,
+      "provider": "WYDOT",
+      "zoneId": "big-horns",
+      "lat": 44.7739,
+      "lon": -107.51516,
+      "elevationFt": 8038,
+      "sourceUrl": "https://www.wyoroad.info/pls/Browse/WRR.Cameras",
+      "views": [
+        {
+          "id": "wydot-us14-burgess-jct-south",
+          "label": "South",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMStXRW0weEJXcXhxR0tRQVlNZmRvSENURGlnNkQ0R3RWd0YzT1BiZU40bXpheEdRQ1hYUVhGV1BJUUFpRGFvdHFFMmFOdzVxT1VyaExQYXFMb0tUV0dSVFFNdUhLOGdtUEE9",
+          "bearingDeg": 192.0,
+          "fovDeg": 55.0,
+          "rangeKm": 0.75,
+          "pitchDeg": -5.5
+        },
+        {
+          "id": "wydot-us14-burgess-jct-north",
+          "label": "North",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMStGK045ckZ5cHBIRjd3OFRRdUV4cW9nRS9uMVlvV2N1TDRaSE52YjBNMitLUUR4TmV5ZGhZc2k3bm45VGZDT2J4MjU3TGE2T1ZjcEV0Wkc2NGorcmFoZGE3S2pXK0pNdzQ9",
+          "bearingDeg": 62.0,
+          "fovDeg": 52.0,
+          "rangeKm": 1.95,
+          "pitchDeg": -13.5
+        },
+        {
+          "id": "wydot-us14-burgess-jct-us-14-a",
+          "label": "US 14 A",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMStkbFZ0K1RTbnUrODJwQWdpUStlNW9neWI4Z3ZmbFZsRzRmeWMwL2RsQVhOS0V0em5aWmVZaFFzSUZic3VKRS9nNDhVRDJHV3FFNzBhdE1vQjJISDE1OTdJUitycUx6N009",
+          "bearingDeg": 232.0,
+          "fovDeg": 54.0,
+          "rangeKm": 0.7,
+          "pitchDeg": -4.5
+        },
+        {
+          "id": "wydot-us14-burgess-jct-road-surface",
+          "label": "Road Surface",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMS8wMmJiUUhzLzhaTDlSTUZlMzhRSUltcGh5U25vZTNvc0dhVnVrOWpMeXVIcXpkZG52am80T1krWXl0cjR6QXNjMCtyUmFUSmFJdjhQWFNFc0h5WU9xb1g1UWZRenRsMmc9",
+          "bearingDeg": null,
+          "fovDeg": 55,
+          "rangeKm": 4.5
+        }
+      ]
+    },
+    {
+      "id": "wydot-us14-dayton",
+      "name": "US-14 Dayton",
+      "route": "US-14",
+      "milepost": 82.59,
+      "provider": "WYDOT",
+      "zoneId": "big-horns",
+      "lat": 44.86716,
+      "lon": -107.27143,
+      "elevationFt": 3960,
+      "sourceUrl": "https://www.wyoroad.info/pls/Browse/WRR.Cameras",
+      "views": [
+        {
+          "id": "wydot-us14-dayton-south",
+          "label": "South",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMS8xWTVKclZjUDNna3BXQXNkTithUml3WGZpU3lIblk4bDlubWIvUmd1cStWQU8zbjlUeFJ4eWpxVDJVc0k1T2xhVlloZG5jYUVkSVE9PQ==",
+          "bearingDeg": 218.0,
+          "fovDeg": 54.0,
+          "rangeKm": 1.95,
+          "pitchDeg": -7.5
+        },
+        {
+          "id": "wydot-us14-dayton-north",
+          "label": "North",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMStjVWs0dmFhaXhMalZWajZ5b1ovaVhzeFJTNEVHZHoxL1p4WWx0enI0Qk5KTWVKNnFsZkdIZ09adkh3NEhGb0x2V2QzOG5WSnhmSXc9PQ==",
+          "bearingDeg": 46.0,
+          "fovDeg": 52.0,
+          "rangeKm": 3.25,
+          "pitchDeg": -8.0
+        },
+        {
+          "id": "wydot-us14-dayton-road-surface",
+          "label": "Road Surface",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMS9zSmZpeHluc3kvSVgwS2wrY3FnM2dzVkZ6QlJ1S1JEVkhPaWIvTURjdGJWK2toQlJGdjBXOERRL3NuMjBWSHMyZ1NFcE5PVldvOFozaWRPMjNzdzAxMkovdFRiV2JrUXM9",
+          "bearingDeg": null,
+          "fovDeg": 55,
+          "rangeKm": 4.5
+        }
+      ]
+    },
+    {
+      "id": "wydot-us16-bighorn-county-line",
+      "name": "US-16 Big Horn County Line",
+      "route": "US-16",
+      "milepost": 44.01,
+      "provider": "WYDOT",
+      "zoneId": "big-horns",
+      "lat": 44.16701,
+      "lon": -107.24837,
+      "elevationFt": 8950,
+      "sourceUrl": "https://www.wyoroad.info/pls/Browse/WRR.Cameras",
+      "views": [
+        {
+          "id": "wydot-us16-bighorn-county-line-west",
+          "label": "West",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMStuZnJWcWpDajF2MnJCcWlYei93aXZCMGpLZ0dtV2R3dVIrQVgzT1VuMW1MdVNSS2pwd0RBN3JvYlVpbnd5RFU4WTRycG9YYjNuUUZLWkF4K3o1dGRoWm9YWWM3dmVMMXc9",
+          "bearingDeg": 179.3,
+          "fovDeg": 52.0,
+          "rangeKm": 0.65,
+          "pitchDeg": -9.0
+        },
+        {
+          "id": "wydot-us16-bighorn-county-line-east",
+          "label": "East",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMS9yRXRBV3NrdDhvNzZNWmhIeFQrT0tRRHlvbHdkYmNwT21hK1dERWJuRHVQMnA5T1d2SWZTeEpuMjZYWG9SRWF1cnh5cGV5cTc2NWdNaG5NaXo1d0xWazB3M1pYK1dDbGM9",
+          "bearingDeg": 10.5,
+          "fovDeg": 51.1,
+          "rangeKm": 0.65,
+          "pitchDeg": -5.5
+        },
+        {
+          "id": "wydot-us16-bighorn-county-line-road-surface",
+          "label": "Road Surface",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMThBditTWGZYaGRpVFIrTnNrZDJQOG9rRkQ3c2M0cEZHUDMxamJmQTE4cC96SjJnSjlYa0RCa09NSTZHOUxKaGpHclhsQ2pxejlLZzFrSi9TUWZWUUJwNXBsM05oNmJ4eXc9",
+          "bearingDeg": null,
+          "fovDeg": 55,
+          "rangeKm": 4.5
+        }
+      ]
+    },
+    {
+      "id": "wydot-us16-powder-river-pass",
+      "name": "US-16 Powder River Pass",
+      "route": "US-16",
+      "milepost": 55.6,
+      "provider": "WYDOT",
+      "zoneId": "big-horns",
+      "lat": 44.150365,
+      "lon": -107.074531,
+      "elevationFt": 9666,
+      "sourceUrl": "https://www.wyoroad.info/pls/Browse/WRR.Cameras",
+      "views": [
+        {
+          "id": "wydot-us16-powder-river-pass-east",
+          "label": "East",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMStua2RMMk82Smp6b2JIQ200K2ZQQW56NHUrNEVtUy9oVWpFN0lKMGRDREl0b2syWW9vZ1lnRCsxbEZxWkpha0FCK1RkMUJ4ZDdVYkR5L3hYa29aalJqaDIzb3JVNnNkTVE9",
+          "bearingDeg": 57.6,
+          "fovDeg": 39.6,
+          "rangeKm": 0.75,
+          "pitchDeg": -13.0
+        },
+        {
+          "id": "wydot-us16-powder-river-pass-west",
+          "label": "West",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMSthazlHaEVVNXhlclhlcjBVMmMzOGw5ajJLK01FVVZjMkowWnJYd3VaODBoa1NYS1lzUkc0THFpNWNRUG1ZMG9CcnRHdjF4UU1nMTc0Ym5vS1I2QXAxZlRLYnNmVjF2QXM9",
+          "bearingDeg": 281.6,
+          "fovDeg": 52.5,
+          "rangeKm": 0.35,
+          "pitchDeg": -7.6
+        },
+        {
+          "id": "wydot-us16-powder-river-pass-road-surface",
+          "label": "Road Surface",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMStZY2dsbWVSWW1UWnlZWk1VOHlhbkdiaFpUK003eVVrbk5jZHUxSzcvYld3RnlDUWF0Z3JRMG9KeTRFR1dYUGpSa2RnY2cyM0RxVlg2NmtqVG1sbUdxWXYzVWk4SzJGTHJsbXFrS2l6TmFXMzVjT1JXbDRrdWQ=",
+          "bearingDeg": null,
+          "fovDeg": 55,
+          "rangeKm": 4.5
+        }
+      ]
+    },
+    {
+      "id": "wydot-wy130-green-rock",
+      "name": "WY-130 Green Rock Trailhead",
+      "route": "WY-130",
+      "milepost": 33.9,
+      "provider": "WYDOT",
+      "zoneId": "snowy-range",
+      "lat": 41.34886,
+      "lon": -106.21645,
+      "elevationFt": 9920,
+      "sourceUrl": "https://www.wyoroad.info/pls/Browse/WRR.Cameras",
+      "views": [
+        {
+          "id": "wydot-wy130-green-rock-west",
+          "label": "West",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMStaNEdoMnMrL1ppaXpHV1VLVUFBQTgwVEMzKzBVSnZRRDhrN05YSDhhSFByZDV3TWVZUWhGK01jbEd0czNLdFhlTVp0NzBZQXNzUThzT0xmZU5JN1ZablpNb2J5Zm9rMTg9",
+          "bearingDeg": 293.0,
+          "fovDeg": 55.0,
+          "rangeKm": 0.8,
+          "pitchDeg": 0.0
+        },
+        {
+          "id": "wydot-wy130-green-rock-east",
+          "label": "East",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMStUbUNYR1piNmplMjBLZHErczhBRTdrdGxnNHpvRmRlN0VYSGkwTDZZbm04VmcrbzNEWDNLeVp6d0t3WE81VmlFdWVRMkZJdmllSDZqUDBIOUtaWlk4NVhRMzZneUJycFE9",
+          "bearingDeg": 98.0,
+          "fovDeg": 55.0,
+          "rangeKm": 0.6,
+          "pitchDeg": 0.0
+        },
+        {
+          "id": "wydot-wy130-green-rock-road-surface",
+          "label": "Road Surface",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMThCV2xBcVJyb1lHNGM0VjdhRm5XNm5XQXRETUJuQVhBbzNhd0I3WXkxdjRNNzBTU2V3R0EzUi9NQTdCR0ZqaXl1NE10cW5YNy9ZQUp0akZ5OHRIaDlSMDVlWTBpRUNRWWdIWXZkUm84ZkxTTUZWT1paQS9vYjc=",
+          "bearingDeg": null,
+          "fovDeg": 55,
+          "rangeKm": 2.25
+        }
+      ]
+    },
+    {
+      "id": "wydot-wy130-cr406-saratoga",
+      "name": "WY-130 CR 406 (Saratoga)",
+      "route": "WY-130",
+      "milepost": 8.3,
+      "provider": "WYDOT",
+      "zoneId": "snowy-range",
+      "lat": 41.62538,
+      "lon": -106.81075,
+      "elevationFt": 7180,
+      "sourceUrl": "https://www.wyoroad.info/pls/Browse/WRR.Cameras",
+      "views": [
+        {
+          "id": "wydot-wy130-cr406-saratoga-south",
+          "label": "South",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMTh6RU1TODFsR3ltSlVTcHIzeUYrSTBhT1k1cVdROGtvWEU0VWI4NVBFOGx1cGptS3c1NzZjam5idFZPdUVSYi8yR0I4dnJmNjR1a1pWaGg2eUo2SlVabk1ZVnpMM00xWDA9",
+          "bearingDeg": 185.0,
+          "fovDeg": 54.0,
+          "rangeKm": 2.6,
+          "pitchDeg": -1.5
+        },
+        {
+          "id": "wydot-wy130-cr406-saratoga-north",
+          "label": "North",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMS91VEhnWjA0dGNRd2ZXQjdOZTNURzY2cjJwM0VaYXJGZm1IRm52SGNxdVRpaWhJc0lUUEZkTEFjZG5rZUorNEpKU2xzZDJhMlBZeTJNWkhuWUlZT0FBNW9yV1Nna2l0UU09",
+          "bearingDeg": 352.0,
+          "fovDeg": 52.0,
+          "rangeKm": 1.55,
+          "pitchDeg": -2.0
+        },
+        {
+          "id": "wydot-wy130-cr406-saratoga-road-surface",
+          "label": "Road Surface",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMS9Pc0Q3QjJMNzVzTW16UWtjUC9aby9sZDgrM0JhSTdnODhnczJDTHBRbE1KTER4Rjh4NUg5YnkvVGx2L3dDSnNOVEhtQU4yZ29LSzhjRTk1dktMNVhGZWgvQXNtWVR2VTYzWmpJTitramxwM1V1alBhWVlqalA=",
+          "bearingDeg": null,
+          "fovDeg": 55,
+          "rangeKm": 4.5
+        },
+        {
+          "id": "wydot-wy130-cr406-saratoga-elk-mountain",
+          "label": "Elk Mountain",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMStRYWk4SkZnOGdPREhxSithcHlnaERkTUFIWGQ0bCtNS0ZrUzVhd2J1OFlSS1M5V2k0NkVrUXQ2VDBKc2o3UnJmNUw5R0pBVkRMS1poQXNCNyszSzdhbmV0bEtjeXdnaHRGY0xNSklicEJrZHZpTGcwNjhQbjg=",
+          "bearingDeg": 88.0,
+          "fovDeg": 55.0,
+          "rangeKm": 11.0,
+          "pitchDeg": 2.8
+        }
+      ]
+    },
+    {
+      "id": "wydot-wy230-woods-creek",
+      "name": "WY-230 Woods Creek",
+      "route": "WY-230",
+      "milepost": 33.2,
+      "provider": "WYDOT",
+      "zoneId": "snowy-range",
+      "lat": 41.0764,
+      "lon": -106.09521,
+      "elevationFt": 7690,
+      "sourceUrl": "https://www.wyoroad.info/pls/Browse/WRR.Cameras",
+      "views": [
+        {
+          "id": "wydot-wy230-woods-creek-east",
+          "label": "East",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMTgxM1R2Njk0TWJRT2taNURvSXYwV1V1RmhVYXF1ZlgzWUppejVtY0lkWjRuSnY3NWVsV2gxNFhKc3FzcThKQW5YRksreTZkN1J5OVRHeEtXSDY4ZVV5ajRpMVVFWjFKckE9",
+          "bearingDeg": 84.0,
+          "fovDeg": 48.0,
+          "rangeKm": 2.4,
+          "pitchDeg": -7.5
+        },
+        {
+          "id": "wydot-wy230-woods-creek-west",
+          "label": "West",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMTlmUHFQYjEwMU9mbU83dEVYLzhLZTNlVzB4ckJTVHZGSmgzUkdlblRCTXIwenBiS1U4UEN5c1Z4dVZGOWZ3R2xqcHR2R3J1SHFxS1UwR1BiVExScjNodDFSQnM1OEZqeUE9",
+          "bearingDeg": 260.0,
+          "fovDeg": 48.0,
+          "rangeKm": 2.9,
+          "pitchDeg": -5.0
+        },
+        {
+          "id": "wydot-wy230-woods-creek-road-surface",
+          "label": "Road Surface",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMTh5NkgzMlBzakRSbXpjbnh0RG5vc0RCZlFna25sRXRURy9ORm1oWkZJaFhqa0FCSTJoUUFsK3pxem00L2xYWFZNM2ZSWTdnZ3Fpa2tFVGMyd0czc1hkK0V6R0FrN2Ntclk9",
+          "bearingDeg": null,
+          "fovDeg": 55,
+          "rangeKm": 4.5
+        }
+      ]
+    },
+    {
+      "id": "wydot-wy230-skyline",
+      "name": "WY-230 Skyline",
+      "route": "WY-230",
+      "milepost": 113.2,
+      "provider": "WYDOT",
+      "zoneId": "sierra-madre",
+      "lat": 41.1366,
+      "lon": -106.57594,
+      "elevationFt": 7320,
+      "sourceUrl": "https://www.wyoroad.info/pls/Browse/WRR.Cameras",
+      "views": [
+        {
+          "id": "wydot-wy230-skyline-west",
+          "label": "West",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMStQa2F4UjM3OXIzREVJd2I5dnZaOXd5Ry91Z1p4Ulpna3pxKzZoWm9SaEZoTDNEQ25MWFRUV1AwUVZVa1FEVXBVb1l3UHBOVDBaQ3UyOFNTYVA0dVdUbFlUV0w0UnZHNTg9",
+          "bearingDeg": 334.0,
+          "fovDeg": 52.0,
+          "rangeKm": 1.6,
+          "pitchDeg": -5.5
+        },
+        {
+          "id": "wydot-wy230-skyline-east",
+          "label": "East",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMTlRVzZaL1BrWWJFbHRHeXk2KzJzSjJVN0dKVDhVK2d3SFUreUJQWDVnV1dQaW9tdGVmZ2UwRnBLS1VrUWc5allPZVdGOXNVOExJekViR2Z3M1hTNHg4QXlIZmxuYzV5Wm89",
+          "bearingDeg": 134.0,
+          "fovDeg": 53.6,
+          "rangeKm": 0.7,
+          "pitchDeg": -1.5
+        },
+        {
+          "id": "wydot-wy230-skyline-road-surface",
+          "label": "Road Surface",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMStpZUJrK2dzZnZjRkZZWjBOT0NsQ3hsUEhpanhwcmtaWlpVK2x0dGdKNWhGTjQ1ZHVhV2FWUVdRa0ErZnpNRHY2Y0VKbmZweWNuUlE9PQ==",
+          "bearingDeg": null,
+          "fovDeg": 55,
+          "rangeKm": 4.5
+        },
+        {
+          "id": "wydot-wy230-skyline-colorado-mountain",
+          "label": "Colorado Mountain",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMS8xb1hKVXZ1V1JXSlVseTZZVklOend0ZHRaaXhCMk8xbkRhRmUwMmdsYlV6UWxQWVhYUktCUXRvYUMrbDg5VktkQ3JLdUJWbHN5dS9jdUVkTmg3c2xaamVMZytXQ0Z4dmc9",
+          "bearingDeg": 186.0,
+          "fovDeg": 55.0,
+          "rangeKm": 1.0,
+          "pitchDeg": 3.0
+        }
+      ]
+    },
+    {
+      "id": "wydot-wy789-overland-trail",
+      "name": "WY-789 Overland Trail Monument",
+      "route": "WY-789",
+      "milepost": 19.18,
+      "provider": "WYDOT",
+      "zoneId": "sierra-madre",
+      "lat": 41.4571,
+      "lon": -107.76204,
+      "elevationFt": 6720,
+      "sourceUrl": "https://www.wyoroad.info/pls/Browse/WRR.Cameras",
+      "views": [
+        {
+          "id": "wydot-wy789-overland-trail-south",
+          "label": "South",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMStoaG1JWURVSWZIZnpPVW5WUkZDa2pHUVlqK2VjUEVCeWs2bDVVYlhiMGlkZ1dSS1FQQjJTeGYvZkdVSGZLTVNCOXJSam1xY3RTSE5oMUVjMk41aWpDMGRyMXBnUDJHcUtWRTkyMitrVTRBOEQ5dG90TU91L3A=",
+          "bearingDeg": 178.0,
+          "fovDeg": 54.0,
+          "rangeKm": 3.0,
+          "pitchDeg": -5.5
+        },
+        {
+          "id": "wydot-wy789-overland-trail-north",
+          "label": "North",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMTk3VFNjRGo1RHJvWGdGa0cyVEVRZzJyQkxGNVdoUzJQemdkNUpVYTZxU3dVY3BPekNxa0MrQjNKalU2blRwRXBFNzl5bWZmclMra0xFNWNuNVg0c1VmL2xtUkhlTVh4UTZuUy9zYXlWMUcxbWY4Y1pjOVFRUnQ=",
+          "bearingDeg": 357.0,
+          "fovDeg": 55.0,
+          "rangeKm": 0.4,
+          "pitchDeg": -3.5
+        },
+        {
+          "id": "wydot-wy789-overland-trail-road-surface",
+          "label": "Road Surface",
+          "type": "image",
+          "url": "https://www.wyoroad.info/web-cam/cache?ref=VTJGc2RHVmtYMThqUTkzYkxTUFNXOGpKNWlDOVZiNk1nY0RKZjl5SHRmMEt3R2kyME9ZaW5qM1ZKL2U4Q3hPQ1krcW5kMHAra2c5Q1ZPSVIxaEUrY3RGeUJMTEo3QzFlRlI2L3MrR1JjNW04WlZySFBwV1hWSzkwb0g4ZXgxL1VQRzViZ01na3I1d0hoS0N0VHo3Um5BPT0=",
+          "bearingDeg": null,
+          "fovDeg": 55,
+          "rangeKm": 4.5
+        }
+      ]
+    },
+    {
+      "id": "snowy-range-ski-area",
+      "name": "Snowy Range Ski Area",
+      "route": "WY-130",
+      "milepost": null,
+      "provider": "Snowy Range Ski Area",
+      "zoneId": "snowy-range",
+      "lat": 41.338,
+      "lon": -106.178,
+      "elevationFt": 9100,
+      "sourceUrl": "https://snowyrangeski.com/webcams/",
+      "views": [
+        {
+          "id": "snowy-range-snow-cam",
+          "label": "Snow Cam",
+          "type": "iframe",
+          "url": "https://www.cameraftp.com/Camera/Cameraplayer.aspx?parentID=397142069&shareID=17935300&isEmbedded=true&mode=live",
+          "bearingDeg": null
+        },
+        {
+          "id": "snowy-range-base",
+          "label": "Base Webcam",
+          "type": "iframe",
+          "url": "https://www.cameraftp.com/file/PublishCameraplayer.aspx?parentID=224864296&shareID=13751043&isEmbedded=true&mode=live",
+          "bearingDeg": null
+        },
+        {
+          "id": "snowy-range-sundance",
+          "label": "Sundance Webcam",
+          "type": "iframe",
+          "url": "https://www.cameraftp.com/file/PublishCameraplayer.aspx?parentID=224855203&shareID=13750595&isEmbedded=true&mode=live",
+          "bearingDeg": null
+        },
+        {
+          "id": "snowy-range-chute",
+          "label": "Chute Webcam",
+          "type": "iframe",
+          "url": "https://www.cameraftp.com/file/PublishCameraplayer.aspx?parentID=224864295&shareID=13789949&isEmbedded=true&mode=live",
+          "bearingDeg": null
+        },
+        {
+          "id": "snowy-range-colt",
+          "label": "Colt Webcam",
+          "type": "iframe",
+          "url": "https://www.cameraftp.com/Camera/Cameraplayer.aspx?parentID=300668346&shareID=14584106&isEmbedded=true&mode=live",
+          "bearingDeg": null
+        }
+      ],
+      "coverageRadiusKm": 1.2
+    },
+    {
+      "id": "antelope-butte-ski",
+      "name": "Antelope Butte",
+      "route": "US-14",
+      "milepost": null,
+      "provider": "Antelope Butte",
+      "zoneId": "big-horns",
+      "lat": 44.61151,
+      "lon": -107.51518,
+      "elevationFt": 8500,
+      "sourceUrl": "https://www.ipcamlive.com/antelopebuttepowstick",
+      "views": [
+        {
+          "id": "antelope-butte-powstick",
+          "label": "Pow Stick Live",
+          "type": "iframe",
+          "url": "https://www.ipcamlive.com/antelopebuttepowstick",
+          "bearingDeg": 172,
+          "fovDeg": 50,
+          "rangeKm": 0.9
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,321 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": 3050,
+      "properties": {
+        "name": "Big Horns",
+        "center": "Eastern Wyoming Avalanche Information Center",
+        "center_link": "https://ewyoavalanche.org",
+        "timezone": "America/Denver",
+        "center_id": "EWYAIX",
+        "state": "WY",
+        "off_season": false,
+        "travel_advice": "Watch for signs of unstable snow such as recent avalanches, cracking in the snow, and audible collapsing. Avoid traveling on or under similar slopes.",
+        "danger": "no rating",
+        "danger_level": -1,
+        "color": "#888888",
+        "stroke": "#104efb",
+        "font_color": "#ffffff",
+        "link": "https://ewyoavalanche.org/forecasts/avalanche/big-horns",
+        "start_date": null,
+        "end_date": null,
+        "fillOpacity": 0.5,
+        "fillIncrement": 0.1,
+        "warning": {
+          "product": null
+        }
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -107.458343479,
+              44.327378546
+            ],
+            [
+              -107.350845337,
+              44.162011604
+            ],
+            [
+              -107.273597717,
+              44.101393064
+            ],
+            [
+              -107.167510986,
+              44.057492072
+            ],
+            [
+              -107.04082489,
+              44.032073811
+            ],
+            [
+              -106.930274963,
+              44.042193066
+            ],
+            [
+              -106.818523407,
+              44.15782452
+            ],
+            [
+              -106.812515259,
+              44.223798098
+            ],
+            [
+              -106.83139801,
+              44.335636349
+            ],
+            [
+              -106.913108826,
+              44.460495421
+            ],
+            [
+              -107.274322483,
+              44.810674342
+            ],
+            [
+              -107.532501194,
+              44.94107834
+            ],
+            [
+              -107.660522461,
+              44.986170464
+            ],
+            [
+              -107.910461426,
+              44.943417432
+            ],
+            [
+              -108.00453186,
+              44.88701248
+            ],
+            [
+              -108.005905151,
+              44.829091249
+            ],
+            [
+              -107.968139648,
+              44.795967244
+            ],
+            [
+              -107.820892307,
+              44.709261591
+            ],
+            [
+              -107.675323459,
+              44.590069759
+            ],
+            [
+              -107.452850315,
+              44.335237188
+            ],
+            [
+              -107.450103733,
+              44.329343306
+            ],
+            [
+              -107.458343479,
+              44.327378546
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 3051,
+      "properties": {
+        "name": "Sierra Madre",
+        "center": "Eastern Wyoming Avalanche Information Center",
+        "center_link": "https://ewyoavalanche.org",
+        "timezone": "America/Denver",
+        "center_id": "EWYAIX",
+        "state": "WY",
+        "off_season": false,
+        "travel_advice": "Watch for signs of unstable snow such as recent avalanches, cracking in the snow, and audible collapsing. Avoid traveling on or under similar slopes.",
+        "danger": "no rating",
+        "danger_level": -1,
+        "color": "#888888",
+        "stroke": "#104efb",
+        "font_color": "#ffffff",
+        "link": "https://ewyoavalanche.org/forecasts/avalanche/sierra-madre",
+        "start_date": null,
+        "end_date": null,
+        "fillOpacity": 0.5,
+        "fillIncrement": 0.1,
+        "warning": {
+          "product": null
+        }
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -107.228873267,
+              41.316870194
+            ],
+            [
+              -107.054984239,
+              41.32344287
+            ],
+            [
+              -106.861181515,
+              41.195083785
+            ],
+            [
+              -106.65686127,
+              41.140396779
+            ],
+            [
+              -106.466185809,
+              41.025801793
+            ],
+            [
+              -106.453533122,
+              41.00367485
+            ],
+            [
+              -107.098184122,
+              41.009432079
+            ],
+            [
+              -107.178426181,
+              41.077511199
+            ],
+            [
+              -107.298142864,
+              41.11951066
+            ],
+            [
+              -107.328632212,
+              41.175056884
+            ],
+            [
+              -107.264052488,
+              41.215402977
+            ],
+            [
+              -107.196189101,
+              41.232910333
+            ],
+            [
+              -107.194877731,
+              41.269882292
+            ],
+            [
+              -107.228873267,
+              41.316870194
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 3052,
+      "properties": {
+        "name": "Snowy Range",
+        "center": "Eastern Wyoming Avalanche Information Center",
+        "center_link": "https://ewyoavalanche.org",
+        "timezone": "America/Denver",
+        "center_id": "EWYAIX",
+        "state": "WY",
+        "off_season": false,
+        "travel_advice": "Watch for signs of unstable snow such as recent avalanches, cracking in the snow, and audible collapsing. Avoid traveling on or under similar slopes.",
+        "danger": "no rating",
+        "danger_level": -1,
+        "color": "#888888",
+        "stroke": "#104efb",
+        "font_color": "#ffffff",
+        "link": "https://ewyoavalanche.org/forecasts/avalanche/snowy-range",
+        "start_date": null,
+        "end_date": null,
+        "fillOpacity": 0.5,
+        "fillIncrement": 0.1,
+        "warning": {
+          "product": null
+        }
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -106.58348436,
+              41.458374724
+            ],
+            [
+              -106.408915425,
+              41.506872284
+            ],
+            [
+              -106.383244006,
+              41.552605834
+            ],
+            [
+              -106.32245533,
+              41.570771523
+            ],
+            [
+              -106.227676993,
+              41.578772437
+            ],
+            [
+              -106.122875177,
+              41.492947311
+            ],
+            [
+              -106.097693022,
+              41.404959969
+            ],
+            [
+              -106.108330767,
+              41.342908187
+            ],
+            [
+              -106.144756144,
+              41.248769942
+            ],
+            [
+              -106.050597531,
+              41.169427919
+            ],
+            [
+              -106.009828898,
+              41.058718004
+            ],
+            [
+              -106.039493854,
+              41.003602922
+            ],
+            [
+              -106.35109781,
+              41.004891354
+            ],
+            [
+              -106.431896647,
+              41.101591346
+            ],
+            [
+              -106.487375228,
+              41.222333016
+            ],
+            [
+              -106.551498905,
+              41.335022609
+            ],
+            [
+              -106.58348436,
+              41.458374724
+            ]
+          ]
+        ]
+      }
+    }
+  ],
+  "start_time": null,
+  "end_time": null
+}
