@@ -4135,7 +4135,7 @@ function renderObservationsPanel() {
 
   const data = state.obsData;
   const submitHref = safeHref(data?.submitUrl || OBSERVATIONS_SUBMIT_URL) || OBSERVATIONS_SUBMIT_URL;
-  const submitBtnHtml = `<a class="obs-submit-btn" href="${escapeHtml(submitHref)}" target="_blank" rel="noopener noreferrer">Submit Obs ↗</a>`;
+  const submitBtnHtml = `<a class="obs-submit-btn" href="${escapeHtml(submitHref)}" target="_blank" rel="noopener noreferrer">Submit an Observation ↗</a>`;
 
   // Fallback mode (HTTP 401/403/CORS on non-authorized origins like github.io)
   if (!data || data.mode !== 'native') {
@@ -4172,7 +4172,7 @@ function renderObservationsPanel() {
             <a class="btn-primary obs-fallback-link" href="${escapeHtml(embedHref)}" target="_blank" rel="noopener noreferrer">Open Live Observations ↗</a>
             <div class="obs-fallback-secondary-row">
               <a class="btn-secondary obs-fallback-link" href="${escapeHtml(avalanchesHref)}" target="_blank" rel="noopener noreferrer">Avalanche Activity ↗</a>
-              <a class="btn-secondary obs-fallback-link" href="${escapeHtml(submitHref)}" target="_blank" rel="noopener noreferrer">Submit Observation ↗</a>
+              <a class="btn-secondary obs-fallback-link" href="${escapeHtml(submitHref)}" target="_blank" rel="noopener noreferrer">Submit an Observation ↗</a>
             </div>
           </div>
           <div class="obs-demo-toggle-row">

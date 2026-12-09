@@ -802,7 +802,7 @@ export function renderSiteFooter(containerEl, content, { onNavigate } = {}) {
             <li><a href="${pageHref('about/who-we-are')}" data-nav-page="about/who-we-are">Who We Are</a></li>
             <li><a href="${pageHref('support/donate')}" data-nav-page="support/donate">Donate</a></li>
             <li><a href="${pageHref('support/community-partnership')}" data-nav-page="support/community-partnership">Community Partnership</a></li>
-            <li><a href="${escapeHtml(SUBMIT_OBSERVATION_URL)}" target="_blank" rel="noopener noreferrer">Submit Observation ↗</a></li>
+            <li><a href="${escapeHtml(SUBMIT_OBSERVATION_URL)}" target="_blank" rel="noopener noreferrer">Submit an Observation ↗</a></li>
           </ul>
         </nav>
 
@@ -825,7 +825,7 @@ export function renderSiteFooter(containerEl, content, { onNavigate } = {}) {
       </div>
 
       <div class="sp-footer-nonprofit">
-        ${escapeHtml(nonprofitStatus)} · Tax-Deductible Donations · EIN <strong>${escapeHtml(ein)}</strong>
+        ${escapeHtml(nonprofitStatus)} · EIN <strong>${escapeHtml(ein)}</strong>
       </div>
 
       <div class="sp-footer-bottom">

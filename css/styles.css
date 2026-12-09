@@ -130,11 +130,6 @@ body.is-embed .weather-module {
   color: #ffffff;
 }
 
-.site-brand-sub {
-  font-size: 12px;
-  color: #d6c5b8;
-}
-
 .site-header-actions {
   display: flex;
   align-items: center;
@@ -3232,6 +3227,20 @@ body.is-embed .weather-module {
 /* ============================================================================
  * Full EWAIC Website Header, Navigation, Share Toast & Content Pages (.sp-*)
  * ========================================================================== */
+
+#mapViewShell {
+  padding-top: 24px;
+}
+
+body.is-embed #mapViewShell {
+  padding-top: 0;
+}
+
+@media (max-width: 768px) {
+  #mapViewShell {
+    padding-top: 16px;
+  }
+}
 
 #mapViewShell[hidden],
 #sitePageView[hidden] {
