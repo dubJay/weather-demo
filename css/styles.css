@@ -3331,15 +3331,28 @@ body.is-embed #mapViewShell {
   text-decoration: none;
   font-size: 13px;
   font-weight: 700;
-  color: var(--brand-espresso);
+  color: #22130b;
   white-space: nowrap;
   transition: background 0.12s ease, color 0.12s ease;
 }
 
 .site-nav-item:hover,
-.site-nav-item.active {
-  background: var(--brand-orange-tint);
-  color: var(--brand-orange-dark);
+.site-nav-item:focus-visible {
+  background: #fff3ea;
+  color: #b84405;
+  outline: none;
+}
+
+.site-nav-item:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--brand-orange);
+}
+
+.site-nav-item.active,
+.site-nav-item.is-active,
+.site-nav-item.active:hover,
+.site-nav-item.is-active:hover {
+  background: #fce9dc;
+  color: #974011;
 }
 
 /* Header Share + Donate + Mobile Menu */
@@ -3458,8 +3471,10 @@ body.is-embed #mapViewShell {
 }
 
 .mobile-nav-link:hover,
+.mobile-nav-link:focus-visible,
 .mobile-nav-link.active {
-  background: rgba(242, 101, 17, 0.25);
+  background: rgba(242, 101, 17, 0.28);
+  color: #ffffff;
 }
 
 .mobile-nav-actions {
