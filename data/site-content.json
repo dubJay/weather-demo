@@ -1,0 +1,480 @@
+{
+  "org": {
+    "name": "Eastern Wyoming Avalanche Information Center",
+    "shortName": "EWAIC",
+    "tagline": "Wyoming's community-powered avalanche forecast, weather, and education center for the Bighorns, Snowy Range, and Sierra Madre.",
+    "nonprofitStatus": "501(c)(3) Nonprofit Organization",
+    "ein": "39-4237512",
+    "address": "415 West Pine, Rawlins, WY 82301",
+    "phone": "307-338-8881",
+    "phoneHref": "tel:307-338-8881",
+    "email": "saravops@gmail.com",
+    "facebookUrl": "https://www.facebook.com/EWAIC",
+    "copyrightYear": "2026",
+    "disclaimer": "Avalanche forecasts, observations, weather summaries, and map tools provided by the Eastern Wyoming Avalanche Information Center are decision-support aids—not guarantees of safety. Winter backcountry travel carries inherent, potentially fatal risk. Riders and skiers are solely responsible for their own terrain choices, route selection, decision-making, and avalanche rescue preparedness.",
+    "usfsLogo": "./assets/usfs-logo.webp",
+    "logoBanner": "./assets/logo-banner.jpg",
+    "logoShield": "./assets/logo-shield.jpg",
+    "favicon": "./assets/favicon.png"
+  },
+  "nav": [
+    {
+      "id": "map",
+      "label": "Map",
+      "page": ""
+    },
+    {
+      "id": "education",
+      "label": "Education",
+      "items": [
+        {
+          "label": "Learn",
+          "page": "education/learn",
+          "description": "Avalanche safety resources and regional training flyers"
+        },
+        {
+          "label": "Avalanche Awareness Classes",
+          "page": "education/avalanche-awareness-classes",
+          "description": "Free community avalanche awareness talks and events"
+        },
+        {
+          "label": "Find a Course",
+          "page": "education/courses-by-external-providers",
+          "description": "AAA-approved Level 1, Level 2, and Rescue courses in WY, ID, and CO"
+        }
+      ]
+    },
+    {
+      "id": "about",
+      "label": "About",
+      "items": [
+        {
+          "label": "About Us",
+          "page": "about/about-us",
+          "description": "Our origin story, mission, and community-powered forecasting"
+        },
+        {
+          "label": "Who We Are",
+          "page": "about/who-we-are",
+          "description": "Meet our forecasters, field observers, and board of directors"
+        }
+      ]
+    },
+    {
+      "id": "support",
+      "label": "Support",
+      "items": [
+        {
+          "label": "Donate",
+          "page": "support/donate",
+          "description": "Become a member or make a tax-deductible contribution"
+        },
+        {
+          "label": "Community Partnership",
+          "page": "support/community-partnership",
+          "description": "Partner with EWAIC as a business or community sponsor"
+        }
+      ]
+    }
+  ],
+  "pages": {
+    "education/learn": {
+      "title": "Are You Ready? — Education | EWAIC",
+      "eyebrow": "Education",
+      "heading": "Are You Ready?",
+      "intro": "Before heading into avalanche terrain across the Bighorns, Snowy Range, or Sierra Madre, build your foundation with formal rescue training, local awareness clinics, and daily snowpack checks.",
+      "sectionHeading": "Classes & Regional Training",
+      "flyers": [
+        {
+          "title": "Snowmobile Rescue & Avalanche Course (Level 1 / Level 2)",
+          "subtitle": "Motorized avalanche rescue and backcountry decision-making training flyer",
+          "image": "./assets/education/rescue-level-2-flyer.png",
+          "alt": "Snowmobile rescue and avalanche course flyer"
+        },
+        {
+          "title": "Upcoming Community Classes (TBA)",
+          "subtitle": "Additional local Eastern Wyoming awareness and field sessions announced throughout the winter",
+          "image": "./assets/education/classes-tba.jpg",
+          "alt": "Eastern Wyoming winter backcountry terrain — upcoming classes to be announced"
+        }
+      ],
+      "cta": {
+        "label": "Find an AAA-Approved Course",
+        "page": "education/courses-by-external-providers"
+      }
+    },
+    "education/avalanche-awareness-classes": {
+      "title": "Avalanche Awareness Classes | EWAIC",
+      "eyebrow": "Education",
+      "heading": "Avalanche Awareness Classes",
+      "intro": "EWAIC hosts community-focused avalanche awareness talks and companion rescue practice sessions across eastern Wyoming throughout the winter season.",
+      "emptyNotice": "There are no scheduled EWAIC awareness events posted right now. Check back soon as new winter dates are announced, or explore upcoming formal courses offered by regional providers.",
+      "ctaPrimary": {
+        "label": "Browse External Courses",
+        "page": "education/courses-by-external-providers"
+      },
+      "ctaSecondary": {
+        "label": "Follow EWAIC on Facebook",
+        "href": "https://www.facebook.com/EWAIC"
+      }
+    },
+    "education/courses-by-external-providers": {
+      "title": "Find a Course — External Providers | EWAIC",
+      "eyebrow": "Education",
+      "heading": "Courses by External Providers",
+      "paragraphs": [
+        "There are many great guide services that teach Avalanche Level 1, Level 2, and Rescue courses approved by the American Avalanche Association. See the list below for upcoming course offerings by providers in Wyoming, Idaho, and Colorado.",
+        "Please note that these courses are not run by the Eastern Wyoming Avalanche Information Center. For the full list of avalanche courses in the US, visit the Avalanche.org Course Calendar."
+      ],
+      "calendarLink": {
+        "label": "Avalanche.org Course Calendar",
+        "href": "https://avalanche.org/avalanche-course-calendar/"
+      },
+      "embed": {
+        "id": "avy-web-embed-courses",
+        "src": "https://avy-fx.org/embeds/courses?showFilters=true&states=WY%2CID%2CCO",
+        "resizerScript": "https://cdn.jsdelivr.net/npm/@open-iframe-resizer/core@v2.1.0/dist/index.min.js",
+        "title": "American Avalanche Association approved courses in Wyoming, Idaho, and Colorado"
+      }
+    },
+    "about/about-us": {
+      "title": "About Us | EWAIC",
+      "eyebrow": "About",
+      "heading": "About Us",
+      "subHeading": "About Eastern Wyoming Avalanche Information Center",
+      "heroImage": "./assets/about-scene.jpg",
+      "heroAlt": "Snowy winter mountain terrain in Eastern Wyoming",
+      "originParagraphs": [
+        "After back-to-back avalanche fatalities in the Sierra Madre, a small group of search and rescue members and the local sheriff were deeply impacted by the loss of two members of the snowmobiling community. They set out to provide preventive safety information, such as observations and forecasts—at the time of those fatalities, there was close to zero avalanche forecast information available for backcountry users. This small group first created Carbon County Avalanche Operations and grew it into the Eastern Wyoming Avalanche Information Center, launching in the 2026/2027 season as the first motorized-focused avalanche center. Driven by a shared passion to create safer experiences for backcountry users, they are setting a new standard and surpassing expectations.",
+        "The Eastern Wyoming Avalanche Information Center is the world's only nonprofit motorized-based avalanche observation and forecast center, dedicated to improving avalanche safety for snowmobilers, snowbikers, and winter backcountry users. Through field observations, rider-focused forecasts, weather and snowpack information, education, and community partnerships, the organization helps riders access practical information before entering avalanche terrain."
+      ],
+      "sections": [
+        {
+          "id": "community-powered",
+          "heading": "Community-Powered Safety Information",
+          "paragraphs": [
+            "As a 501(c)(3) nonprofit, the center relies on donations, grants, sponsorships, memberships, volunteer observations, and community partnerships to keep its information free and accessible. Riders are encouraged to submit observations, support weather and observation infrastructure, attend education events, and help build a culture of shared responsibility in avalanche terrain."
+          ],
+          "cta": {
+            "label": "Support EWAIC",
+            "page": "support/donate"
+          }
+        },
+        {
+          "id": "forecasting-team",
+          "heading": "Forecasting & Field Operations",
+          "paragraphs": [
+            "Our operations are led by 1 Nonprofit Director/Forecaster and 2 Nonprofit Avalanche Forecasters, supported by a dedicated corps of volunteer backcountry observers and our board of directors across the Bighorns, Snowy Range, and Sierra Madre."
+          ],
+          "cta": {
+            "label": "Meet the Team",
+            "page": "about/who-we-are"
+          }
+        }
+      ],
+      "contact": {
+        "heading": "Contact Us",
+        "paragraphs": [
+          "Have questions about forecasts, field observations, education, or community partnerships? Reach out to the Eastern Wyoming Avalanche Information Center team."
+        ],
+        "email": "saravops@gmail.com",
+        "phone": "307-338-8881",
+        "address": "415 West Pine, Rawlins, WY 82301"
+      }
+    },
+    "about/who-we-are": {
+      "title": "Who We Are | EWAIC",
+      "eyebrow": "About",
+      "heading": "Who We Are",
+      "intro": "Meet the forecasters, volunteer field observers, and board members powering the Eastern Wyoming Avalanche Information Center.",
+      "groups": [
+        {
+          "id": "forecasters",
+          "heading": "Forecasters",
+          "members": [
+            {
+              "name": "Dustin Buffington",
+              "role": "Forecaster / Director",
+              "since": null,
+              "photo": "./assets/team/dustin-buffington.jpg",
+              "initials": "DB",
+              "bio": "Dusty has been snowmobiling for 15+ years and previously worked as a snowmobile guide throughout the Snowy Range and Sierra Madre. He possesses a strong passion for avalanche research, education, and awareness, and wanted to be part of the Eastern Wyoming Avalanche Information Center team to do his part in spreading avalanche safety and awareness to all winter backcountry recreationalists. His main goal is to provide the public with accurate snowpack conditions so they can make well-informed, safe decisions before entering the backcountry.\n\nDusty is the Director of the Eastern Wyoming Avalanche Information Center, as well as a forecaster. He is also a member of the Carbon County Search and Rescue East Division and the Encampment/Riverside Volunteer Fire Department."
+            },
+            {
+              "name": "Trevor Vorn",
+              "role": "Forecaster",
+              "since": "July 2026",
+              "photo": "./assets/team/trevor-vorn.jpg",
+              "initials": "TV",
+              "bio": "Trevor has been riding snowmobiles for 30+ years and has guided snowmobile trips throughout the Snowy Range and Sierra Madre. He joined the EWAIC team at the beginning of its creation to expand his knowledge and help the next generation of snowmobile enthusiasts and outdoor recreationalists elevate their level of knowledge, safety, and professionalism. Trevor is a member of the Carbon County Search and Rescue East Division and also serves on the Encampment/Riverside Volunteer Fire Department."
+            },
+            {
+              "name": "Mike Pagel",
+              "role": "Forecaster",
+              "since": "July 2025",
+              "photo": "./assets/team/mike-pagel.jpg",
+              "initials": "MP",
+              "bio": "Mike has been riding snowmobiles and sleds for 10 years. He joined the team to help the backcountry community with the hope that spreading awareness and education will help riders make better-informed decisions. Mike is very passionate about our sport and our community!"
+            }
+          ]
+        },
+        {
+          "id": "observers",
+          "heading": "Observers",
+          "members": [
+            {
+              "name": "Alex Bakken",
+              "role": "Observer",
+              "since": "July 2025",
+              "photo": "./assets/team/alex-bakken.jpg",
+              "initials": "AB",
+              "bio": "Alex likes snow and snow-related activities! He has been riding in the backcountry for about 6 years. Unfortunately, he was part of a fatal avalanche Search and Rescue response that led him to form the EWAIC team alongside several other members of Carbon County Search and Rescue. \"If you're not rolling your sled at least once per trip, you're not pushing yourself enough!\" Alex is also the Carbon County Sheriff, Director of Carbon County Search and Rescue (East and West Divisions), and Treasurer for EWAIC. As a team and community, we are very thankful for all the hard work and passion that Alex puts into this center."
+            },
+            {
+              "name": "Keegan Ferris",
+              "role": "Observer",
+              "since": "July 2024",
+              "photo": "./assets/team/keegan-ferris.jpg",
+              "initials": "KF",
+              "bio": "Keegan has been riding snowmobiles and skiing in the Snowy Range for 10 years, and has been guiding in the range for the last 7 years. He joined EWAIC to provide more accurate snowpack information to the general public due to the previous lack of information available in the area. He is a volunteer member of the Carbon County Search and Rescue East Division."
+            },
+            {
+              "name": "Jake Hubbs",
+              "role": "Observer",
+              "since": "July 2025",
+              "photo": "./assets/team/jake-hubbs.jpg",
+              "initials": "JH",
+              "bio": "Jake has 30+ years of experience on a snowmobile. He joined the team to further his education and help spread knowledge and awareness of avalanche safety. Jake is also an active member of the Carbon County Search and Rescue East Division and the Encampment/Riverside Volunteer Fire Department. He is very passionate about our community, those who visit, and their safety."
+            },
+            {
+              "name": "Lane Meyers",
+              "role": "Observer",
+              "since": "July 2025",
+              "photo": "./assets/team/lane-meyers.jpg",
+              "initials": "LM",
+              "bio": "Lane has been a snowmobile guide and backcountry skier for about 4 years. He joined the EWAIC team to further his education and experience, giving him the opportunity to apply his knowledge to educate all who recreate in the backcountry and help keep the community safe."
+            },
+            {
+              "name": "Shannon Fagan",
+              "role": "Observer",
+              "since": "July 2025",
+              "photo": "./assets/team/shannon-fagan.jpg",
+              "initials": "SF",
+              "bio": "Shannon's experience and drive for snow sports started at a young age through backcountry snowboarding, getting hauled up via snowmobile. She snowmobiled for about 5 years, then took a bit of a hiatus before getting right back into it. Shannon is excited to share the knowledge she has gained about snow science and avalanche awareness. She loves talking about outdoor activities, the many opportunities associated with the outdoors, and the awareness that is such a necessary tool. Shannon is an active member of the Carbon County Search and Rescue East Division and a team member with SCWEMS."
+            },
+            {
+              "name": "Eric Padgett",
+              "role": "Observer",
+              "since": "July 2025",
+              "photo": "./assets/team/eric-padgett.jpg",
+              "initials": "EP",
+              "bio": "Eric has been sledding his entire life. He joined EWAIC to continue his education and become more informed about avalanche awareness while giving back to the community. He always wondered why we did not have a forecast center in the area and is now stoked to be a part of it."
+            },
+            {
+              "name": "Landon Lien",
+              "role": "Observer",
+              "since": "April 2026",
+              "photo": null,
+              "initials": "LL",
+              "bio": null
+            },
+            {
+              "name": "Olivia Leviton",
+              "role": "Observer",
+              "since": "July 2025",
+              "photo": null,
+              "initials": "OL",
+              "bio": "Olivia has been a snowmobile guide for youth and has been backcountry skiing on and off for the past five years. She joined EWAIC to expand her education and increase outreach around responsible recreation, especially in the Medicine Bow National Forest. Olivia is keen to build her skill set and knowledge base in risk management and help fellow adventurers in the backcountry."
+            },
+            {
+              "name": "Bub Barkhurst",
+              "role": "Observer",
+              "since": "January 2026",
+              "photo": null,
+              "initials": "BB",
+              "bio": null
+            },
+            {
+              "name": "Christopher Cawdrey",
+              "role": "Observer",
+              "since": "April 2026",
+              "photo": "./assets/team/christopher-cawdrey.jpg",
+              "initials": "CC",
+              "bio": "Chris is a Wyorado-based geospatial software developer and American Avalanche Association Pro. He can be found digging pits, digging out cars, and digging life across the Mountain West all winter long."
+            },
+            {
+              "name": "Maggie Kougl",
+              "role": "Observer",
+              "since": "July 2025",
+              "photo": null,
+              "initials": "MK",
+              "bio": null
+            }
+          ]
+        },
+        {
+          "id": "board-members",
+          "heading": "Board Members",
+          "members": [
+            {
+              "name": "Trevor Vorn",
+              "role": "President",
+              "since": "July 2026",
+              "photo": "./assets/team/trevor-vorn.jpg",
+              "initials": "TV",
+              "bio": null
+            },
+            {
+              "name": "Alex Bakken",
+              "role": "Treasurer",
+              "since": "July 2025",
+              "photo": "./assets/team/alex-bakken.jpg",
+              "initials": "AB",
+              "bio": null
+            },
+            {
+              "name": "Shannon Fagan",
+              "role": "Secretary",
+              "since": "July 2025",
+              "photo": "./assets/team/shannon-fagan.jpg",
+              "initials": "SF",
+              "bio": null
+            },
+            {
+              "name": "Mike Pagel",
+              "role": "Board Member",
+              "since": "July 2025",
+              "photo": "./assets/team/mike-pagel.jpg",
+              "initials": "MP",
+              "bio": null
+            },
+            {
+              "name": "Jake Hubbs",
+              "role": "Board Member",
+              "since": "July 2025",
+              "photo": "./assets/team/jake-hubbs.jpg",
+              "initials": "JH",
+              "bio": null
+            }
+          ]
+        }
+      ]
+    },
+    "support/donate": {
+      "title": "Donate & Memberships | EWAIC",
+      "eyebrow": "Support EWAIC",
+      "heading": "Donate",
+      "subHeading": "Community-Powered Safety Information",
+      "paragraphs": [
+        "As a 501(c)(3) nonprofit, the Eastern Wyoming Avalanche Information Center relies on donations, grants, sponsorships, memberships, volunteer observations, and community partnerships to keep its forecasts, weather tools, and safety information free and accessible. Riders are encouraged to submit observations, support weather and observation infrastructure, attend education events, and help build a culture of shared responsibility in avalanche terrain."
+      ],
+      "taxNote": "Eastern Wyoming Avalanche Information Center is a registered 501(c)(3) nonprofit organization (EIN 39-4237512). Contributions and memberships are tax-deductible to the extent permitted by law.",
+      "embed": {
+        "type": "zeffy",
+        "formPath": "/embed/ticketing/eastern-wyoming-avalanche-information-center-memberships",
+        "iframeSrc": "https://www.zeffy.com/embed/ticketing/eastern-wyoming-avalanche-information-center-memberships",
+        "title": "Eastern Wyoming Avalanche Information Center Memberships & Donations (Zeffy)"
+      }
+    },
+    "support/community-partnership": {
+      "title": "Community Partnership | EWAIC",
+      "eyebrow": "Support EWAIC",
+      "heading": "Community Partnership",
+      "intro": "Partner with the Eastern Wyoming Avalanche Information Center as a business or community sponsor. Your support directly funds backcountry field observations, avalanche forecasting, weather stations, and free regional safety education.",
+      "taxNote": "Eastern Wyoming Avalanche Information Center is a 501(c)(3) nonprofit organization (EIN 39-4237512). Sponsorship contributions are processed fee-free through Zeffy.",
+      "embed": {
+        "type": "zeffy",
+        "formPath": "/embed/ticketing/eastern-wyoming-avalanche-information-center-corporate-sponsorship",
+        "iframeSrc": "https://www.zeffy.com/embed/ticketing/eastern-wyoming-avalanche-information-center-corporate-sponsorship",
+        "title": "Eastern Wyoming Avalanche Information Center Corporate Sponsorship (Zeffy)"
+      }
+    }
+  },
+  "sponsors": [
+    {
+      "name": "Ski-Doo",
+      "url": "https://ski-doo.brp.com/us/en/",
+      "logo": "./assets/sponsors/ski-doo.jpg"
+    },
+    {
+      "name": "Tyler's Backcountry Awareness",
+      "url": "https://backcountryawareness.org/",
+      "logo": "./assets/sponsors/tylers-backcountry-awareness.png"
+    },
+    {
+      "name": "Avalanche 1",
+      "url": "https://avalanche1.com/",
+      "logo": "./assets/sponsors/avalanche-1.png"
+    },
+    {
+      "name": "SnoWest",
+      "url": "https://www.snowest.com/",
+      "logo": "./assets/sponsors/snowest.jpg"
+    },
+    {
+      "name": "Visit Laramie",
+      "url": "https://www.visitlaramie.org/",
+      "logo": "./assets/sponsors/visit-laramie.jpg"
+    },
+    {
+      "name": "American Avalanche Association",
+      "url": "https://www.americanavalancheassociation.org/",
+      "logo": "./assets/sponsors/american-avalanche-association.png"
+    },
+    {
+      "name": "Backcountry Access",
+      "url": "https://backcountryaccess.com",
+      "logo": "./assets/sponsors/backcountry-access.png"
+    },
+    {
+      "name": "3C Guiding",
+      "url": "https://www.3cguiding.com/",
+      "logo": "./assets/sponsors/3c-guiding.jpg"
+    },
+    {
+      "name": "Mountain Slayerz",
+      "url": "https://mountainslayerz.com",
+      "logo": "./assets/sponsors/mountain-slayerz.avif"
+    },
+    {
+      "name": "Rocky Mountain Power",
+      "url": "https://www.rockymountainpower.net",
+      "logo": "./assets/sponsors/rocky-mountain-power.svg"
+    },
+    {
+      "name": "Rocky Talkie",
+      "url": "https://rockytalkie.com/",
+      "logo": "./assets/sponsors/rocky-talkie.avif"
+    },
+    {
+      "name": "Elway Powersports",
+      "url": "https://www.elwaypslaramie.com/",
+      "logo": "./assets/sponsors/elway-powersports.svg"
+    },
+    {
+      "name": "Barkhurst Collision",
+      "url": "https://www.chamberofcommerce.com/united-states/wyoming/saratoga/auto-body-shop/2006277951-barkhurst-collision",
+      "logo": "./assets/sponsors/barkhurst-collision.jpg"
+    },
+    {
+      "name": "US Fabrication",
+      "url": "https://www.usffab.com/",
+      "logo": "./assets/sponsors/us-fabrication.jpg"
+    },
+    {
+      "name": "Mountain Grit",
+      "url": "https://mountaingrit.com/",
+      "logo": "./assets/sponsors/mountain-grit.webp"
+    },
+    {
+      "name": "Avalanche Savvy",
+      "url": "https://www.avalanchesavvy.com/",
+      "logo": "./assets/sponsors/avalanche-savvy.jpg"
+    },
+    {
+      "name": "International Snowmobile Manufacturers Association",
+      "url": "https://www.snowmobile.org/",
+      "logo": "./assets/sponsors/isma.png"
+    }
+  ]
+}

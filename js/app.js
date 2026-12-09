@@ -16,6 +16,7 @@ import {
   OBSERVATIONS_EMBED_URL,
   OBSERVATIONS_AVALANCHES_URL,
   OBSERVATIONS_SUBMIT_URL,
+  EMERGENCY_RADIO_CHANNEL,
   REGION_PRESETS,
   CURATED_LOCATIONS,
   WYOMING_BOUNDS,
@@ -42,6 +43,12 @@ import {
   buildWebcamGeoJson
 } from './webcams-client.js';
 import {
+  loadSafetyShelters,
+  loadSafetyCounties,
+  getCountiesForZone,
+  getSheltersForZone
+} from './safety-client.js';
+import {
   fetchAllZoneGeometries,
   fetchAllZoneAlerts,
   fetchZoneForecast,
@@ -53,34 +60,75 @@ import {
   distanceFromWyomingMiles,
   isWithinWyomingRadius
 } from './nws-client.js';
+import {
+  VALID_PAGES,
+  PAGE_META,
+  parseUrlState,
+  buildShareUrl,
+  syncUrlState
+} from './url-state.js';
+import {
+  loadSiteContent,
+  renderSitePage,
+  renderSponsorsStrip,
+  renderSiteFooter
+} from './site-pages.js';
 
 /* ============================================================================
  * Application State
  * ========================================================================== */
 
 const params = new URLSearchParams(window.location.search);
+const initUrl = parseUrlState(window.location.search);
+const initFeatureSet = new Set(initUrl.features);
+if (['models', 'loops'].includes(params.get('mode'))) initFeatureSet.add('loops');
+if (initUrl.loopKey) initFeatureSet.add('loops');
+if (initUrl.snotelId || initUrl.snotelLabel) initFeatureSet.add('snotel');
+if (initUrl.webcamId) initFeatureSet.add('webcams');
+if (initUrl.obsView) initFeatureSet.add('observations');
+if (initUrl.pointLatLon) initFeatureSet.add('point');
+if (initUrl.shelterId) initFeatureSet.add('shelters');
+if (initUrl.countyFips) initFeatureSet.add('emergency');
 
 const state = {
-  isEmbed: params.get('embed') === '1' || params.get('embed') === 'true',
+  isEmbed: initUrl.embed,
+  currentPage: initUrl.page, // '' (Map) or one of VALID_PAGES
+  siteContent: null,
+  hydrating: true,
+  hasUrlCamera: Boolean(initUrl.camera),
+  userMovedMap: Boolean(initUrl.camera),
   features: {
-    avalanche:
-      params.get('avalanche') === '1' ||
-      params.get('avalanche') === 'true' ||
-      params.get('forecast') === '1' ||
-      params.get('forecast') === 'true',
-    observations: params.get('observations') === '1' || params.get('observations') === 'true',
-    snotel: params.get('snotel') === '1' || params.get('snotel') === 'true',
-    webcams: params.get('webcams') === '1' || params.get('webcams') === 'true',
-    loops: ['models', 'loops'].includes(params.get('mode')),
-    point: false,
-    zone: false
+    avalanche: initFeatureSet.has('avalanche'),
+    observations: initFeatureSet.has('observations'),
+    snotel: initFeatureSet.has('snotel'),
+    webcams: initFeatureSet.has('webcams'),
+    loops: initFeatureSet.has('loops'),
+    point: initFeatureSet.has('point'),
+    zone: initFeatureSet.has('zone'),
+    shelters: initFeatureSet.has('shelters'),
+    emergency: initFeatureSet.has('emergency')
   },
   drawerOpen: false,
-  activePanelTab: 'point', // 'point' | 'zone' | 'snotel' | 'webcam' | 'observations'
+  activePanelTab: 'point', // 'point' | 'zone' | 'snotel' | 'webcam' | 'observations' | 'shelters' | 'emergency'
   pointSubTab: 'summary', // 'summary' | 'hourly' | 'detailed'
   elevationTipsExpanded: false,
-  zonesVisible: true,
-  is3d: false,
+  zonesVisible: initUrl.showZones !== false,
+  is3d: initUrl.terrain3d === true,
+  loopKey: initUrl.loopKey || null,
+  loopFrame: initUrl.loopFrame ?? null,
+  pendingSnotelId: initUrl.snotelId || null,
+  pendingWebcamId: initUrl.webcamId || null,
+  pendingWebcamViewIdx: initUrl.webcamViewIdx ?? null,
+  pendingShelterId: initUrl.shelterId || null,
+  pendingCountyFips: initUrl.countyFips || null,
+
+  // Safety Shelters & County Emergency / SAR state
+  sheltersData: null,
+  sheltersLoading: false,
+  selectedShelterId: null,
+  countiesData: null,
+  countiesLoading: false,
+  selectedCountyFips: null,
 
   // Official Avalanche.org (EWAIC 3-zone) geometry & live danger products
   avalancheData: null, // { geojson, byZoneId, isFallback, fetchedAt }
@@ -96,7 +144,7 @@ const state = {
   // Observations state (native API vs embed fallback)
   obsData: null,
   obsLoading: false,
-  obsEmbedView: 'observations', // 'observations' | 'avalanches'
+  obsEmbedView: initUrl.obsView || 'observations', // 'observations' | 'avalanches'
   selectedObsId: null,
   obsDetail: null,
   obsDetailLoading: false,
@@ -127,7 +175,7 @@ const state = {
   // SNOTEL telemetry state
   snotelCatalog: null,
   snotelSnapshots: null,
-  snotelLabelMode: 'depth', // 'depth' | 'swe' | 'name'
+  snotelLabelMode: initUrl.snotelLabel || 'depth', // 'depth' | 'swe' | 'name'
   snotelLoadingCatalog: false,
   selectedSnotelTriplet: null,
   snotelDetail: null,
@@ -156,6 +204,16 @@ if (state.isEmbed) {
  * ========================================================================== */
 
 const dom = {
+  siteHeader: document.getElementById('siteHeader'),
+  siteNav: document.getElementById('siteNav'),
+  btnShareLink: document.getElementById('btnShareLink'),
+  shareToast: document.getElementById('shareToast'),
+  btnMobileNav: document.getElementById('btnMobileNav'),
+  mobileNavPanel: document.getElementById('mobileNavPanel'),
+  mapViewShell: document.getElementById('mapViewShell'),
+  sitePageView: document.getElementById('sitePageView'),
+  sponsorsSection: document.getElementById('sponsorsSection'),
+  siteFooter: document.getElementById('siteFooter'),
   mapEl: document.getElementById('map'),
   weatherGrid: document.getElementById('weatherGrid'),
   forecastDrawer: document.getElementById('forecastDrawer'),
@@ -179,6 +237,8 @@ const dom = {
   tabSnotel: document.getElementById('tabSnotel'),
   tabWebcam: document.getElementById('tabWebcam'),
   tabObservations: document.getElementById('tabObservations'),
+  tabShelters: document.getElementById('tabShelters'),
+  tabEmergency: document.getElementById('tabEmergency'),
   panelBody: document.getElementById('panelBody'),
   toggleAvalanche: document.getElementById('toggleAvalanche'),
   toggleObservations: document.getElementById('toggleObservations'),
@@ -187,6 +247,8 @@ const dom = {
   toggleLoops: document.getElementById('toggleLoops'),
   togglePoint: document.getElementById('togglePoint'),
   toggleZone: document.getElementById('toggleZone'),
+  toggleShelters: document.getElementById('toggleShelters'),
+  toggleEmergency: document.getElementById('toggleEmergency'),
   avalancheLegend: document.getElementById('avalancheLegend'),
   avalancheOutlineNote: document.getElementById('avalancheOutlineNote'),
   snotelBar: document.getElementById('snotelBar'),
@@ -387,8 +449,12 @@ function formatForecastNarrativeHtml(rawText) {
 /** Returns the URL only when it is an https:// link, otherwise ''. */
 function safeHref(url) {
   try {
-    const u = new URL(String(url || ''), window.location.href);
-    return u.protocol === 'https:' ? u.href : '';
+    const raw = String(url || '').trim();
+    if (!raw) return '';
+    const u = new URL(raw, window.location.href);
+    return u.protocol === 'https:' || u.protocol === 'http:' || u.protocol === 'tel:' || u.protocol === 'mailto:'
+      ? u.href
+      : '';
   } catch {
     return '';
   }
@@ -515,15 +581,23 @@ function showMapNotice(message, ms = 5000) {
 function createMap() {
   if (!window.maplibregl) return null; // CDN offline / blocked
   try {
-    const m = new maplibregl.Map({
+    const mapOpts = {
       container: 'map',
       style: buildEwaicMapStyle(),
-      bounds: REGION_PRESETS.all.bounds,
-      fitBoundsOptions: { padding: REGION_PRESETS.all.padding },
       minZoom: 4.8,
       maxZoom: 16.5,
       attributionControl: false
-    });
+    };
+    if (initUrl.camera) {
+      mapOpts.center = [initUrl.camera.lon, initUrl.camera.lat];
+      mapOpts.zoom = initUrl.camera.zoom;
+      if (Number.isFinite(initUrl.camera.pitch)) mapOpts.pitch = initUrl.camera.pitch;
+      if (Number.isFinite(initUrl.camera.bearing)) mapOpts.bearing = initUrl.camera.bearing;
+    } else {
+      mapOpts.bounds = REGION_PRESETS.all.bounds;
+      mapOpts.fitBoundsOptions = { padding: REGION_PRESETS.all.padding };
+    }
+    const m = new maplibregl.Map(mapOpts);
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-left');
     m.addControl(new maplibregl.ScaleControl({ maxWidth: 110, unit: 'imperial' }), 'bottom-left');
     m.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
@@ -537,6 +611,11 @@ function createMap() {
 }
 
 const map = createMap();
+let mapStyleReady = Boolean(map && (map.isStyleLoaded?.() || map.loaded?.()));
+
+function isMapReady() {
+  return Boolean(map && (mapStyleReady || map.isStyleLoaded?.() || map.loaded?.()));
+}
 
 if (!map) {
   dom.mapEl.innerHTML = `
@@ -733,7 +812,7 @@ function applyZoneLayerPaint() {
 }
 
 function addOrRefreshZoneLayers() {
-  if (!map || !state.avalancheData?.geojson) return;
+  if (!isMapReady() || !state.avalancheData?.geojson) return;
   const basePaint = getZoneOverlayPaint();
   const paints = getZoneLayerPaints();
   const visibility = state.zonesVisible ? 'visible' : 'none';
@@ -790,12 +869,14 @@ function apply3dTerrainState() {
 function setZonesVisibility(visible) {
   state.zonesVisible = visible;
   dom.toggleZonesBtn.classList.toggle('active-orange', visible);
-  if (!map) return;
-  for (const layerId of ZONE_LAYER_IDS) {
-    if (map.getLayer(layerId)) {
-      map.setLayoutProperty(layerId, 'visibility', visible ? 'visible' : 'none');
+  if (map) {
+    for (const layerId of ZONE_LAYER_IDS) {
+      if (map.getLayer(layerId)) {
+        map.setLayoutProperty(layerId, 'visibility', visible ? 'visible' : 'none');
+      }
     }
   }
+  syncUrlNow();
 }
 
 /* ---- SNOTEL & Webcams MapLibre Layers ---- */
@@ -835,7 +916,7 @@ function buildSnotelGeoJson() {
 }
 
 function addOrRefreshSnotelLayers() {
-  if (!map || !map.isStyleLoaded() || !state.snotelCatalog) return;
+  if (!isMapReady() || !state.snotelCatalog) return;
   const visibility = state.features.snotel ? 'visible' : 'none';
   const isNameMode = state.snotelLabelMode === 'name';
   upsertGeoJsonSource('ewa-snotel', buildSnotelGeoJson());
@@ -897,7 +978,7 @@ function setSnotelLayersVisibility(visible) {
 }
 
 function addOrRefreshWebcamLayers() {
-  if (!map || !map.isStyleLoaded() || !state.webcamsData?.cameras) return;
+  if (!isMapReady() || !state.webcamsData?.cameras) return;
   const visibility = state.features.webcams ? 'visible' : 'none';
   const geo = buildWebcamGeoJson(state.webcamsData.cameras, state.selectedCamId, state.selectedViewId);
 
@@ -994,7 +1075,7 @@ function setWebcamLayersVisibility(visible) {
 const OBS_LAYER_IDS = ['ewa-obs-circles'];
 
 function addOrRefreshObsLayers() {
-  if (!map || !map.isStyleLoaded()) return;
+  if (!isMapReady()) return;
   const isNative = state.obsData?.mode === 'native' && state.obsData?.geojson;
   const visibility = state.features.observations && isNative ? 'visible' : 'none';
   const fc = isNative
@@ -1045,18 +1126,281 @@ function setObsLayersVisibility(visible) {
   }
 }
 
+/* ---- Safety Shelters & Emergency Contact County MapLibre Layers ---- */
+
+const SHELTER_ICON_ID = 'ewaic-shelter-icon';
+const SHELTER_LAYER_IDS = ['ewa-shelter-selected', 'ewa-shelter-markers', 'ewa-shelter-labels'];
+const COUNTY_LAYER_IDS = ['ewa-county-fill', 'ewa-county-line', 'ewa-county-selected', 'ewa-county-labels'];
+
+function ensureShelterSprite() {
+  if (!isMapReady() || map.hasImage?.(SHELTER_ICON_ID)) return;
+  const c = document.createElement('canvas');
+  c.width = 48;
+  c.height = 48;
+  const cx = c.getContext('2d');
+  // Forest-green shield/badge with crisp white outline & white cabin silhouette
+  cx.beginPath();
+  cx.arc(24, 24, 20, 0, Math.PI * 2);
+  cx.fillStyle = '#047857';
+  cx.fill();
+  cx.lineWidth = 3.5;
+  cx.strokeStyle = '#FFFFFF';
+  cx.stroke();
+
+  // White cabin roof & body
+  cx.fillStyle = '#FFFFFF';
+  cx.beginPath();
+  cx.moveTo(24, 11);
+  cx.lineTo(36, 22);
+  cx.lineTo(32, 22);
+  cx.lineTo(32, 34);
+  cx.lineTo(16, 34);
+  cx.lineTo(16, 22);
+  cx.lineTo(12, 22);
+  cx.closePath();
+  cx.fill();
+
+  // Cabin doorway cutout
+  cx.fillStyle = '#047857';
+  cx.fillRect(21.5, 25, 5, 9);
+
+  map.addImage(SHELTER_ICON_ID, cx.getImageData(0, 0, 48, 48), { pixelRatio: 2 });
+}
+
+function addOrRefreshShelterLayers() {
+  if (!isMapReady() || !state.sheltersData?.geojson) return;
+  ensureShelterSprite();
+  const visibility = state.features.shelters ? 'visible' : 'none';
+  const fc = {
+    type: 'FeatureCollection',
+    features: (state.sheltersData.geojson.features || []).map((f) => ({
+      ...f,
+      properties: {
+        ...f.properties,
+        isSelected: f.properties?.id === state.selectedShelterId
+      }
+    }))
+  };
+  upsertGeoJsonSource('ewa-shelters', fc);
+
+  if (!map.getLayer('ewa-shelter-selected')) {
+    map.addLayer({
+      id: 'ewa-shelter-selected',
+      type: 'circle',
+      source: 'ewa-shelters',
+      filter: ['==', ['get', 'isSelected'], true],
+      layout: { visibility },
+      paint: {
+        'circle-radius': 15,
+        'circle-color': 'rgba(242, 101, 17, 0.22)',
+        'circle-stroke-color': '#F26511',
+        'circle-stroke-width': 2.5
+      }
+    });
+  } else {
+    map.setLayoutProperty('ewa-shelter-selected', 'visibility', visibility);
+  }
+
+  if (!map.getLayer('ewa-shelter-markers')) {
+    map.addLayer({
+      id: 'ewa-shelter-markers',
+      type: 'symbol',
+      source: 'ewa-shelters',
+      layout: {
+        visibility,
+        'icon-image': SHELTER_ICON_ID,
+        'icon-size': ['case', ['boolean', ['get', 'isSelected'], false], 1.16, 0.94],
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true
+      }
+    });
+  } else {
+    map.setLayoutProperty('ewa-shelter-markers', 'visibility', visibility);
+  }
+
+  if (!map.getLayer('ewa-shelter-labels')) {
+    map.addLayer({
+      id: 'ewa-shelter-labels',
+      type: 'symbol',
+      source: 'ewa-shelters',
+      minzoom: 7.5,
+      layout: {
+        visibility,
+        'text-field': ['get', 'name'],
+        'text-font': ['Noto Sans Bold'],
+        'text-size': 10.5,
+        'text-offset': [0, 1.55],
+        'text-allow-overlap': false,
+        'text-padding': 3
+      },
+      paint: {
+        'text-color': '#064e3b',
+        'text-halo-color': '#FFFFFF',
+        'text-halo-width': 1.8
+      }
+    });
+  } else {
+    map.setLayoutProperty('ewa-shelter-labels', 'visibility', visibility);
+  }
+}
+
+function setShelterLayersVisibility(visible) {
+  if (!map) return;
+  const vis = visible ? 'visible' : 'none';
+  for (const id of SHELTER_LAYER_IDS) {
+    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis);
+  }
+}
+
+function applyCountyLayerPaint() {
+  if (!map || !map.getLayer('ewa-county-fill')) return;
+  // Auto-switch to outline-only when Forecast Loops is ON so weather colors stay undistorted
+  const fillOpacity = state.features.loops
+    ? 0
+    : ['case', ['boolean', ['get', 'isSelected'], false], 0.2, 0.08];
+  map.setPaintProperty('ewa-county-fill', 'fill-opacity', fillOpacity);
+}
+
+function addOrRefreshCountyLayers() {
+  if (!isMapReady() || !state.countiesData?.geojson) return;
+  const visibility = state.features.emergency ? 'visible' : 'none';
+  const fc = {
+    type: 'FeatureCollection',
+    features: (state.countiesData.geojson.features || []).map((f) => ({
+      ...f,
+      properties: {
+        ...f.properties,
+        isSelected: f.properties?.fips === state.selectedCountyFips
+      }
+    }))
+  };
+  upsertGeoJsonSource('ewa-counties', fc);
+  upsertGeoJsonSource('ewa-county-labels', state.countiesData.labelGeojson || { type: 'FeatureCollection', features: [] });
+
+  const beforeId = map.getLayer('ewa-zones-fill') ? 'ewa-zones-fill' : map.getLayer('water-name') ? 'water-name' : undefined;
+
+  if (!map.getLayer('ewa-county-fill')) {
+    map.addLayer(
+      {
+        id: 'ewa-county-fill',
+        type: 'fill',
+        source: 'ewa-counties',
+        layout: { visibility },
+        paint: {
+          'fill-color': '#b91c1c',
+          'fill-opacity': state.features.loops ? 0 : ['case', ['boolean', ['get', 'isSelected'], false], 0.2, 0.08]
+        }
+      },
+      beforeId
+    );
+  } else {
+    map.setLayoutProperty('ewa-county-fill', 'visibility', visibility);
+    applyCountyLayerPaint();
+  }
+
+  if (!map.getLayer('ewa-county-line')) {
+    map.addLayer(
+      {
+        id: 'ewa-county-line',
+        type: 'line',
+        source: 'ewa-counties',
+        layout: { visibility, 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': '#991b1b',
+          'line-width': 1.8,
+          'line-opacity': 0.82,
+          'line-dasharray': [4, 2]
+        }
+      },
+      beforeId
+    );
+  } else {
+    map.setLayoutProperty('ewa-county-line', 'visibility', visibility);
+  }
+
+  if (!map.getLayer('ewa-county-selected')) {
+    map.addLayer(
+      {
+        id: 'ewa-county-selected',
+        type: 'line',
+        source: 'ewa-counties',
+        filter: ['==', ['get', 'isSelected'], true],
+        layout: { visibility, 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': '#b91c1c',
+          'line-width': 3.4,
+          'line-opacity': 0.96
+        }
+      },
+      beforeId
+    );
+  } else {
+    map.setLayoutProperty('ewa-county-selected', 'visibility', visibility);
+  }
+
+  if (!map.getLayer('ewa-county-labels')) {
+    map.addLayer({
+      id: 'ewa-county-labels',
+      type: 'symbol',
+      source: 'ewa-county-labels',
+      layout: {
+        visibility,
+        'text-field': ['get', 'countyName'],
+        'text-font': ['Noto Sans Bold'],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 5.5, 10.5, 8.5, 12.5],
+        'text-allow-overlap': false,
+        'text-padding': 4
+      },
+      paint: {
+        'text-color': '#7f1d1d',
+        'text-halo-color': '#FFFFFF',
+        'text-halo-width': 2
+      }
+    });
+  } else {
+    map.setLayoutProperty('ewa-county-labels', 'visibility', visibility);
+  }
+}
+
+function setCountyLayersVisibility(visible) {
+  if (!map) return;
+  const vis = visible ? 'visible' : 'none';
+  for (const id of COUNTY_LAYER_IDS) {
+    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis);
+  }
+}
+
 /* ============================================================================
  * Map Interaction Handlers
  * ========================================================================== */
 
+function syncAllMapLayers() {
+  if (!isMapReady()) return;
+  addOrRefreshZoneLayers();
+  addOrRefreshSnotelLayers();
+  addOrRefreshWebcamLayers();
+  addOrRefreshObsLayers();
+  addOrRefreshShelterLayers();
+  addOrRefreshCountyLayers();
+  apply3dTerrainState();
+  map.getCanvas().style.cursor = state.features.point ? 'crosshair' : '';
+}
+
 function bindMapHandlers() {
   map.on('style.load', () => {
-    addOrRefreshZoneLayers();
-    addOrRefreshSnotelLayers();
-    addOrRefreshWebcamLayers();
-    addOrRefreshObsLayers();
-    apply3dTerrainState();
-    map.getCanvas().style.cursor = state.features.point ? 'crosshair' : '';
+    mapStyleReady = true;
+    syncAllMapLayers();
+  });
+
+  map.on('load', () => {
+    mapStyleReady = true;
+    syncAllMapLayers();
+  });
+
+  map.on('moveend', () => {
+    if (state.hydrating || state.currentPage) return;
+    state.userMovedMap = true;
+    scheduleUrlSync();
   });
 
   // SNOTEL hover pointer & tooltip
@@ -1106,13 +1450,48 @@ function bindMapHandlers() {
     dom.mapHoverBanner.classList.remove('visible');
   });
 
-  map.on('mousemove', 'ewa-zones-fill', (e) => {
-    if (!e.features || !e.features.length) return;
-    const feat = e.features[0];
-    // Don't override pointer/tooltip if hovering a SNOTEL, Webcam, or Observation feature on top
+  // Shelter marker hover pointer & tooltip
+  map.on('mousemove', 'ewa-shelter-markers', (e) => {
+    if (!state.features.shelters || !e.features?.length) return;
+    const p = e.features[0].properties || {};
+    map.getCanvas().style.cursor = 'pointer';
+    const sub = [p.county, p.trail ? `Trail ${p.trail}` : ''].filter(Boolean).join(' · ');
+    dom.mapHoverBanner.innerHTML = `<strong>Shelter: ${escapeHtml(p.name || 'Safety Shelter')}</strong>${sub ? ` · ${escapeHtml(sub)}` : ''}`;
+    dom.mapHoverBanner.classList.add('visible');
+  });
+  map.on('mouseleave', 'ewa-shelter-markers', () => {
+    map.getCanvas().style.cursor = state.features.point ? 'crosshair' : '';
+    dom.mapHoverBanner.classList.remove('visible');
+  });
+
+  // County emergency polygon hover pointer & tooltip
+  map.on('mousemove', 'ewa-county-fill', (e) => {
+    if (!state.features.emergency || !e.features?.length) return;
     const topLayers = [
       ...(state.features.snotel ? ['ewa-snotel-circles'] : []),
       ...(state.features.webcams ? ['ewa-webcams-markers', 'ewa-webcams-fov-fill'] : []),
+      ...(state.features.shelters ? ['ewa-shelter-markers'] : []),
+      ...(state.features.observations && state.obsData?.mode === 'native' ? ['ewa-obs-circles'] : [])
+    ].filter((id) => map.getLayer(id));
+    if (topLayers.length && map.queryRenderedFeatures(e.point, { layers: topLayers }).length) return;
+    const p = e.features[0].properties || {};
+    map.getCanvas().style.cursor = state.features.point ? 'crosshair' : 'pointer';
+    dom.mapHoverBanner.innerHTML = `<strong>${escapeHtml(p.countyName || 'County')}</strong> · Radio Ch ${escapeHtml(p.radioChannel || EMERGENCY_RADIO_CHANNEL)} — Click for Emergency Contact`;
+    dom.mapHoverBanner.classList.add('visible');
+  });
+  map.on('mouseleave', 'ewa-county-fill', () => {
+    map.getCanvas().style.cursor = state.features.point ? 'crosshair' : '';
+    dom.mapHoverBanner.classList.remove('visible');
+  });
+
+  map.on('mousemove', 'ewa-zones-fill', (e) => {
+    if (!e.features || !e.features.length) return;
+    const feat = e.features[0];
+    // Don't override pointer/tooltip if hovering a SNOTEL, Webcam, Shelter, or Observation feature on top
+    const topLayers = [
+      ...(state.features.snotel ? ['ewa-snotel-circles'] : []),
+      ...(state.features.webcams ? ['ewa-webcams-markers', 'ewa-webcams-fov-fill'] : []),
+      ...(state.features.shelters ? ['ewa-shelter-markers'] : []),
       ...(state.features.observations && state.obsData?.mode === 'native' ? ['ewa-obs-circles'] : [])
     ].filter((id) => map.getLayer(id));
     if (topLayers.length && map.queryRenderedFeatures(e.point, { layers: topLayers }).length) return;
@@ -1181,6 +1560,14 @@ function bindMapHandlers() {
       }
     }
 
+    if (state.features.shelters && map.getLayer('ewa-shelter-markers')) {
+      const shelterHits = map.queryRenderedFeatures(e.point, { layers: ['ewa-shelter-markers'] });
+      if (shelterHits.length && shelterHits[0].properties?.id) {
+        selectShelter(shelterHits[0].properties.id, { fly: false });
+        return;
+      }
+    }
+
     if (state.features.observations && state.obsData?.mode === 'native' && map.getLayer('ewa-obs-circles')) {
       const obsHits = map.queryRenderedFeatures(e.point, { layers: ['ewa-obs-circles'] });
       if (obsHits.length && obsHits[0].properties?.id) {
@@ -1192,6 +1579,14 @@ function bindMapHandlers() {
     if (state.features.point) {
       selectPoint(e.lngLat.lat, e.lngLat.lng, { fly: false });
       return;
+    }
+
+    if (state.features.emergency && map.getLayer('ewa-county-fill')) {
+      const countyHits = map.queryRenderedFeatures(e.point, { layers: ['ewa-county-fill'] });
+      if (countyHits.length && countyHits[0].properties?.fips) {
+        selectCounty(countyHits[0].properties.fips, { fly: false });
+        return;
+      }
     }
 
     if (state.features.avalanche || state.features.zone) {
@@ -1215,7 +1610,102 @@ if (map) bindMapHandlers();
  * ========================================================================== */
 
 let mapResizeTimer = 0;
+let urlSyncTimer = 0;
+let shareToastTimer = 0;
 let notifyEmbedHeight = () => {};
+
+function toUrlTab(tab) {
+  if (!tab) return null;
+  if (tab === 'webcam') return 'webcams';
+  if (tab === 'zone') return state.features.avalanche && !state.features.zone ? 'avalanche' : 'zone';
+  return tab;
+}
+
+function fromUrlTab(urlTab) {
+  if (!urlTab) return null;
+  if (urlTab === 'webcams') return 'webcam';
+  if (urlTab === 'avalanche') return 'zone';
+  return urlTab;
+}
+
+function getCurrentUrlState({ includeCamera = false } = {}) {
+  const out = {
+    page: state.currentPage || '',
+    embed: state.isEmbed
+  };
+  if (out.page) return out;
+
+  out.zone = state.selectedEwaicZoneId || null;
+  out.features = Object.entries(state.features)
+    .filter(([, on]) => Boolean(on))
+    .map(([k]) => k);
+  out.activeTab = state.drawerOpen ? toUrlTab(state.activePanelTab) : null;
+
+  if ((includeCamera || state.userMovedMap) && map) {
+    const c = map.getCenter();
+    out.camera = {
+      lat: c.lat,
+      lon: c.lng,
+      zoom: map.getZoom(),
+      pitch: map.getPitch(),
+      bearing: map.getBearing()
+    };
+  }
+
+  if (state.is3d) out.terrain3d = true;
+  if (!state.zonesVisible) out.showZones = false;
+
+  if (state.features.loops && state.loopKey) {
+    out.loopKey = state.loopKey;
+    if (Number.isInteger(state.loopFrame) && state.loopFrame > 0) out.loopFrame = state.loopFrame;
+  }
+
+  if (state.features.snotel) {
+    if (state.selectedSnotelTriplet) out.snotelId = state.selectedSnotelTriplet;
+    if (state.snotelLabelMode && state.snotelLabelMode !== 'depth') out.snotelLabel = state.snotelLabelMode;
+  }
+
+  if (state.features.webcams && state.selectedCamId) {
+    out.webcamId = state.selectedCamId;
+    const cam = (state.webcamsData?.cameras || []).find((c) => c.id === state.selectedCamId);
+    const views = Array.isArray(cam?.views) ? cam.views : [];
+    const vIdx = views.findIndex((v) => v.id === state.selectedViewId);
+    if (vIdx > 0) out.webcamViewIdx = vIdx;
+  }
+
+  if (state.features.observations && state.obsEmbedView && state.obsEmbedView !== 'observations') {
+    out.obsView = state.obsEmbedView;
+  }
+
+  if (state.features.point && state.pinCoords) {
+    out.pointLatLon = { lat: state.pinCoords.lat, lon: state.pinCoords.lon };
+  }
+
+  if (state.features.zone && state.selectedNwsZoneId) {
+    out.nwsZoneId = state.selectedNwsZoneId;
+  }
+
+  if (state.features.shelters && state.selectedShelterId) {
+    out.shelterId = state.selectedShelterId;
+  }
+
+  if (state.features.emergency && state.selectedCountyFips) {
+    out.countyFips = state.selectedCountyFips;
+  }
+
+  return out;
+}
+
+function syncUrlNow({ push = false } = {}) {
+  if (state.hydrating) return;
+  syncUrlState(getCurrentUrlState(), { push });
+}
+
+function scheduleUrlSync() {
+  if (state.hydrating) return;
+  clearTimeout(urlSyncTimer);
+  urlSyncTimer = setTimeout(() => syncUrlNow({ push: false }), 350);
+}
 
 function resizeMapSmooth() {
   if (!map) return;
@@ -1243,6 +1733,9 @@ function syncHeaderToggles() {
   setToggle(dom.toggleLoops, state.features.loops);
   setToggle(dom.togglePoint, state.features.point);
   setToggle(dom.toggleZone, state.features.zone);
+  setToggle(dom.toggleShelters, state.features.shelters);
+  setToggle(dom.toggleEmergency, state.features.emergency);
+  scheduleUrlSync();
 }
 
 function syncDrawerTabs() {
@@ -1251,11 +1744,15 @@ function syncDrawerTabs() {
   const showSnotel = state.features.snotel;
   const showWebcam = state.features.webcams;
   const showObs = state.features.observations;
+  const showShelters = state.features.shelters;
+  const showEmergency = state.features.emergency;
   dom.tabPoint.hidden = !showPoint;
   dom.tabZone.hidden = !showZone;
   if (dom.tabSnotel) dom.tabSnotel.hidden = !showSnotel;
   if (dom.tabWebcam) dom.tabWebcam.hidden = !showWebcam;
   if (dom.tabObservations) dom.tabObservations.hidden = !showObs;
+  if (dom.tabShelters) dom.tabShelters.hidden = !showShelters;
+  if (dom.tabEmergency) dom.tabEmergency.hidden = !showEmergency;
   if (dom.tabZoneLabel) {
     dom.tabZoneLabel.textContent =
       state.features.avalanche && state.features.zone
@@ -1272,7 +1769,139 @@ function pickFallbackDrawerTab() {
   if (state.features.observations) return 'observations';
   if (state.features.snotel && state.selectedSnotelTriplet) return 'snotel';
   if (state.features.webcams && state.selectedCamId) return 'webcam';
+  if (state.features.shelters) return 'shelters';
+  if (state.features.emergency) return 'emergency';
   return null;
+}
+
+async function setSheltersEnabled(enabled) {
+  state.features.shelters = Boolean(enabled);
+  syncHeaderToggles();
+  syncDrawerTabs();
+
+  if (state.features.shelters) {
+    if (!state.sheltersData && !state.sheltersLoading) {
+      state.sheltersLoading = true;
+      openDrawer('shelters');
+      try {
+        state.sheltersData = await loadSafetyShelters();
+        addOrRefreshShelterLayers();
+      } catch (err) {
+        console.warn('Failed to load safety shelters:', err);
+      } finally {
+        state.sheltersLoading = false;
+      }
+    } else {
+      addOrRefreshShelterLayers();
+      setShelterLayersVisibility(true);
+      openDrawer('shelters');
+    }
+
+    if (state.pendingShelterId) {
+      const targetId = state.pendingShelterId;
+      state.pendingShelterId = null;
+      selectShelter(targetId, { fly: !state.hasUrlCamera });
+    } else if (state.drawerOpen && state.activePanelTab === 'shelters') {
+      renderPanel();
+    }
+  } else {
+    setShelterLayersVisibility(false);
+    reconcileDrawerAfterToggleOff('shelters');
+  }
+  resizeMapSmooth();
+}
+
+function reconcileSafetySelectionForZone(ewaicZoneId) {
+  if (!ewaicZoneId) return;
+  if (state.selectedShelterId) {
+    const sh = state.sheltersData?.byId?.[state.selectedShelterId];
+    if (sh && sh.zoneId && sh.zoneId !== ewaicZoneId) {
+      state.selectedShelterId = null;
+      addOrRefreshShelterLayers();
+    }
+  }
+  if (state.selectedCountyFips) {
+    const ct = state.countiesData?.byFips?.[state.selectedCountyFips];
+    if (ct && Array.isArray(ct.zones) && !ct.zones.includes(ewaicZoneId)) {
+      state.selectedCountyFips = null;
+      addOrRefreshCountyLayers();
+    }
+  }
+}
+
+function selectShelter(shelterId, { fly = true } = {}) {
+  const shelter = state.sheltersData?.byId?.[shelterId] || null;
+  if (!shelter) return;
+  if (state.selectedEwaicZoneId && shelter.zoneId && shelter.zoneId !== state.selectedEwaicZoneId) {
+    state.selectedEwaicZoneId = AVALANCHE_ZONE_BY_ID[shelter.zoneId] ? shelter.zoneId : null;
+    syncSelectedZoneFeatureState();
+    updateZoneChipHighlights();
+  }
+  state.selectedShelterId = shelter.id;
+  addOrRefreshShelterLayers();
+  if (fly && map && Number.isFinite(shelter.lat) && Number.isFinite(shelter.lon)) {
+    map.flyTo({ center: [shelter.lon, shelter.lat], zoom: Math.max(map.getZoom(), 11.2), duration: 750 });
+  }
+  openDrawer('shelters');
+  syncUrlNow();
+}
+
+async function setEmergencyEnabled(enabled) {
+  state.features.emergency = Boolean(enabled);
+  syncHeaderToggles();
+  syncDrawerTabs();
+
+  if (state.features.emergency) {
+    if (!state.countiesData && !state.countiesLoading) {
+      state.countiesLoading = true;
+      openDrawer('emergency');
+      try {
+        state.countiesData = await loadSafetyCounties();
+        addOrRefreshCountyLayers();
+      } catch (err) {
+        console.warn('Failed to load county emergency data:', err);
+      } finally {
+        state.countiesLoading = false;
+      }
+    } else {
+      addOrRefreshCountyLayers();
+      setCountyLayersVisibility(true);
+      openDrawer('emergency');
+    }
+
+    if (state.pendingCountyFips) {
+      const targetFips = state.pendingCountyFips;
+      state.pendingCountyFips = null;
+      selectCounty(targetFips, { fly: !state.hasUrlCamera });
+    } else if (state.drawerOpen && state.activePanelTab === 'emergency') {
+      renderPanel();
+    }
+  } else {
+    setCountyLayersVisibility(false);
+    reconcileDrawerAfterToggleOff('emergency');
+  }
+  resizeMapSmooth();
+}
+
+function selectCounty(fips, { fly = false } = {}) {
+  const key = String(fips || '').trim();
+  const county = state.countiesData?.byFips?.[key] || null;
+  if (!county) return;
+  if (state.selectedEwaicZoneId && Array.isArray(county.zones) && !county.zones.includes(state.selectedEwaicZoneId)) {
+    const nextZone = county.zones.length === 1 && AVALANCHE_ZONE_BY_ID[county.zones[0]] ? county.zones[0] : null;
+    state.selectedEwaicZoneId = nextZone;
+    syncSelectedZoneFeatureState();
+    updateZoneChipHighlights();
+  }
+  state.selectedCountyFips = county.fips;
+  addOrRefreshCountyLayers();
+  if (fly && map) {
+    const feat = (state.countiesData.geojson.features || []).find((f) => f.properties?.fips === county.fips);
+    const box = feat ? computeGeometryBounds(feat.geometry) : null;
+    if (box) map.fitBounds(box.bounds, { padding: 48, maxZoom: 9.5, duration: 750 });
+  }
+  openDrawer('emergency');
+  syncUrlNow();
 }
 
 async function loadAvalancheProductForZone(ewaicZoneId) {
@@ -1325,8 +1954,7 @@ async function setObservationsEnabled(enabled) {
         if (!state.features.observations) return;
         state.obsData = res;
         if (res.mode === 'native') {
-          if (map && map.isStyleLoaded()) addOrRefreshObsLayers();
-          else map?.once('load', addOrRefreshObsLayers);
+          addOrRefreshObsLayers();
         }
       } catch (err) {
         console.warn('Observations load fallback:', err);
@@ -1338,7 +1966,7 @@ async function setObservationsEnabled(enabled) {
       }
     } else {
       if (state.obsData?.mode === 'native') {
-        if (map && map.isStyleLoaded()) addOrRefreshObsLayers();
+        addOrRefreshObsLayers();
         setObsLayersVisibility(true);
       }
       openDrawer('observations');
@@ -1362,7 +1990,7 @@ async function selectObservation(obsId, { fly = false } = {}) {
   const obs = state.obsData?.byId?.[obsId] || null;
   state.selectedObsId = obsId;
   state.obsDetail = obs;
-  if (map && map.isStyleLoaded()) addOrRefreshObsLayers();
+  addOrRefreshObsLayers();
 
   if (fly && map && obs && Number.isFinite(obs.lat) && Number.isFinite(obs.lon)) {
     map.flyTo({ center: [obs.lon, obs.lat], zoom: Math.max(map.getZoom(), 10.5), duration: 750 });
@@ -1413,14 +2041,13 @@ async function setSnotelEnabled(enabled) {
       try {
         const stations = await fetchSnotelCatalog();
         state.snotelCatalog = stations;
-        if (map && map.isStyleLoaded()) addOrRefreshSnotelLayers();
-        else map?.once('load', addOrRefreshSnotelLayers);
+        addOrRefreshSnotelLayers();
 
         // Fetch 3-day snapshots in background to populate snow-depth map labels
         fetchSnotelSnapshots(stations)
           .then((snaps) => {
             state.snotelSnapshots = snaps;
-            if (map && map.isStyleLoaded()) addOrRefreshSnotelLayers();
+            addOrRefreshSnotelLayers();
             if (state.drawerOpen && state.activePanelTab === 'snotel') renderPanel();
           })
           .catch(() => {});
@@ -1430,10 +2057,14 @@ async function setSnotelEnabled(enabled) {
         state.snotelLoadingCatalog = false;
       }
     } else {
-      if (map && map.isStyleLoaded()) addOrRefreshSnotelLayers();
+      addOrRefreshSnotelLayers();
       setSnotelLayersVisibility(true);
     }
-    if (state.selectedSnotelTriplet) {
+    if (state.pendingSnotelId) {
+      const target = state.pendingSnotelId;
+      state.pendingSnotelId = null;
+      selectSnotelStation(target, { fly: !state.hasUrlCamera });
+    } else if (state.selectedSnotelTriplet) {
       openDrawer('snotel');
     }
   } else {
@@ -1453,18 +2084,26 @@ async function setWebcamsEnabled(enabled) {
       state.webcamsLoading = true;
       try {
         state.webcamsData = await fetchWebcams();
-        if (map && map.isStyleLoaded()) addOrRefreshWebcamLayers();
-        else map?.once('load', addOrRefreshWebcamLayers);
+        addOrRefreshWebcamLayers();
       } catch (err) {
         console.warn('Failed to load Webcams:', err);
       } finally {
         state.webcamsLoading = false;
       }
     } else {
-      if (map && map.isStyleLoaded()) addOrRefreshWebcamLayers();
+      addOrRefreshWebcamLayers();
       setWebcamLayersVisibility(true);
     }
-    if (state.selectedCamId) {
+    if (state.pendingWebcamId) {
+      const targetCam = state.pendingWebcamId;
+      const targetIdx = state.pendingWebcamViewIdx;
+      state.pendingWebcamId = null;
+      state.pendingWebcamViewIdx = null;
+      const camObj = (state.webcamsData?.cameras || []).find((c) => c.id === targetCam);
+      const viewObj =
+        camObj && Number.isInteger(targetIdx) && camObj.views?.[targetIdx] ? camObj.views[targetIdx] : null;
+      selectWebcam(targetCam, viewObj?.id || null, { fly: !state.hasUrlCamera });
+    } else if (state.selectedCamId) {
       openDrawer('webcam');
     }
   } else {
@@ -1478,7 +2117,7 @@ async function selectSnotelStation(triplet, { fly = false } = {}) {
   if (!triplet) return;
   const station = (state.snotelCatalog || []).find((s) => s.triplet === triplet);
   state.selectedSnotelTriplet = triplet;
-  if (map && map.isStyleLoaded()) addOrRefreshSnotelLayers();
+  addOrRefreshSnotelLayers();
 
   if (fly && map && station && Number.isFinite(station.lat) && Number.isFinite(station.lon)) {
     map.flyTo({ center: [station.lon, station.lat], zoom: Math.max(map.getZoom(), 10.5), duration: 750 });
@@ -1523,7 +2162,7 @@ function selectWebcam(camId, viewId = null, { fly = false } = {}) {
 
   state.selectedCamId = cam.id;
   state.selectedViewId = chosenView ? chosenView.id : null;
-  if (map && map.isStyleLoaded()) addOrRefreshWebcamLayers();
+  addOrRefreshWebcamLayers();
 
   if (fly && map && Number.isFinite(cam.lat) && Number.isFinite(cam.lon)) {
     map.flyTo({ center: [cam.lon, cam.lat], zoom: Math.max(map.getZoom(), 10.5), duration: 750 });
@@ -1535,8 +2174,9 @@ function selectWebcam(camId, viewId = null, { fly = false } = {}) {
 function selectWebcamView(viewId) {
   if (!state.selectedCamId || !viewId) return;
   state.selectedViewId = viewId;
-  if (map && map.isStyleLoaded()) addOrRefreshWebcamLayers();
+  addOrRefreshWebcamLayers();
   renderPanel();
+  syncUrlNow();
 }
 
 function updateAvalancheLegend() {
@@ -1655,6 +2295,14 @@ function setActivePanelTab(tab, { load = true } = {}) {
   if (dom.tabObservations) {
     dom.tabObservations.classList.toggle('active', tab === 'observations');
     dom.tabObservations.setAttribute('aria-selected', String(tab === 'observations'));
+  }
+  if (dom.tabShelters) {
+    dom.tabShelters.classList.toggle('active', tab === 'shelters');
+    dom.tabShelters.setAttribute('aria-selected', String(tab === 'shelters'));
+  }
+  if (dom.tabEmergency) {
+    dom.tabEmergency.classList.toggle('active', tab === 'emergency');
+    dom.tabEmergency.setAttribute('aria-selected', String(tab === 'emergency'));
   }
   syncHeaderToggles();
   syncDrawerTabs();
@@ -1829,6 +2477,7 @@ async function selectEwaicZone(ewaicZoneId, { nwsZoneId = null, fly = true } = {
   state.selectedEwaicZoneId = ewaicZoneId;
   state.selectedNwsZoneId = targetNwsId;
   if (nwsChanged) resetAfdState();
+  reconcileSafetySelectionForZone(ewaicZoneId);
   syncSelectedZoneFeatureState();
   updateZoneChipHighlights();
 
@@ -1845,6 +2494,13 @@ async function selectEwaicZone(ewaicZoneId, { nwsZoneId = null, fly = true } = {
     }
   }
 
+  // Keep Shelters / Emergency Contact sidebar focused & live-filtered when active
+  if (state.drawerOpen && (state.activePanelTab === 'shelters' || state.activePanelTab === 'emergency')) {
+    renderPanel();
+    syncUrlNow();
+    return;
+  }
+
   // Strict feature gating: only open/update the drawer if Avalanche or Zone Forecast is ON
   if (state.features.avalanche || state.features.zone) {
     openDrawer('zone', { load: false });
@@ -1856,6 +2512,8 @@ async function selectEwaicZone(ewaicZoneId, { nwsZoneId = null, fly = true } = {
     } else {
       renderPanel();
     }
+  } else {
+    syncUrlNow();
   }
 }
 
@@ -1868,6 +2526,7 @@ async function selectNwsSubZone(nwsZoneId) {
   resetAfdState();
   syncSelectedZoneFeatureState();
   updateZoneChipHighlights();
+  syncUrlNow();
   await loadZoneForecast(nwsZoneId);
 }
 
@@ -1959,6 +2618,7 @@ function toggle3dTerrain() {
     bearing: state.is3d ? -12 : 0,
     duration: 700
   });
+  syncUrlNow();
 }
 
 /* ============================================================================
@@ -3514,8 +4174,171 @@ function renderObservationsPanel() {
   `;
 }
 
+function renderSheltersPanel() {
+  if (state.sheltersLoading && !state.sheltersData) {
+    dom.panelBody.innerHTML = renderLoadingHtml('Loading backcountry safety shelters…', 'Reading WyoParks 2027 shelter locations');
+    return;
+  }
+
+  const data = state.sheltersData;
+  const allShelters = data?.shelters || [];
+  const radioCh = data?.radioChannel || EMERGENCY_RADIO_CHANNEL;
+  const activeZoneId = state.selectedEwaicZoneId;
+  const activeZoneCfg = activeZoneId ? AVALANCHE_ZONE_BY_ID[activeZoneId] : null;
+  const filtered = activeZoneId ? getSheltersForZone(allShelters, activeZoneId) : allShelters;
+  const selected = state.selectedShelterId
+    ? filtered.find((s) => s.id === state.selectedShelterId) || null
+    : null;
+
+  let selectedHtml = '';
+  if (selected) {
+    const coordsText = `${selected.lat.toFixed(5)}, ${selected.lon.toFixed(5)}`;
+    const dirUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${selected.lat},${selected.lon}`)}`;
+    selectedHtml = `
+      <section class="shelter-card" aria-label="${escapeHtml(selected.name)}">
+        <div class="shelter-card-head">
+          <span class="shelter-zone-pill">${escapeHtml(selected.zoneName || 'Eastern Wyoming')}</span>
+          <span class="radio-badge">Emergency Radio Ch ${escapeHtml(selected.radioChannel || radioCh)}</span>
+        </div>
+        <h3>${escapeHtml(selected.name)}</h3>
+        <p class="shelter-meta">
+          <strong>${escapeHtml(selected.county)}</strong>${selected.trail ? ` · Snowmobile Trail ${escapeHtml(selected.trail)}` : ''}
+        </p>
+        ${selected.notes ? `<p class="shelter-meta">${escapeHtml(selected.notes)}</p>` : ''}
+        <div class="shelter-coords-row">
+          <span class="shelter-coords-code">${escapeHtml(coordsText)}</span>
+          <button type="button" class="btn-secondary" data-action="copy-shelter-coords" data-coords="${escapeHtml(coordsText)}" style="padding:4px 9px;font-size:11.5px;">Copy Coords</button>
+          <a class="btn-secondary" href="${escapeHtml(dirUrl)}" target="_blank" rel="noopener noreferrer" style="padding:4px 9px;font-size:11.5px;text-decoration:none;">Directions ↗</a>
+        </div>
+        ${
+          selected.countyFips
+            ? `<div class="shelter-actions">
+                <button type="button" class="btn-primary" data-action="shelter-to-emergency" data-fips="${escapeHtml(selected.countyFips)}">View ${escapeHtml(selected.county)} Emergency Contact →</button>
+              </div>`
+            : ''
+        }
+      </section>
+    `;
+  }
+
+  const filterBarHtml = activeZoneCfg
+    ? `<div class="safety-filter-bar">
+        <span>Showing <strong>${filtered.length}</strong> ${filtered.length === 1 ? 'shelter' : 'shelters'} in <strong>${escapeHtml(activeZoneCfg.name)}</strong></span>
+        <span class="radio-badge">Radio Ch ${escapeHtml(radioCh)}</span>
+      </div>`
+    : `<div class="safety-filter-bar"><span>All <strong>${allShelters.length}</strong> verified backcountry safety shelters</span><span class="radio-badge">Radio Ch ${escapeHtml(radioCh)}</span></div>`;
+
+  const listHtml = filtered
+    .map(
+      (s) => `
+      <button type="button" class="shelter-item ${s.id === state.selectedShelterId ? 'is-selected' : ''}" data-action="pick-shelter" data-shelter-id="${escapeHtml(s.id)}">
+        <span class="shelter-item-name">${escapeHtml(s.name)}</span>
+        <span class="shelter-item-sub">${escapeHtml(s.zoneName)} · ${escapeHtml(s.county)}${s.trail ? ` · Trail ${escapeHtml(s.trail)}` : ''}</span>
+      </button>
+    `
+    )
+    .join('');
+
+  const sourceHref = safeHref(data?.sourceUrl || 'https://wyoparks.wyo.gov/index.php/snowmobile/snowmobile-maps-trails');
+
+  dom.panelBody.innerHTML = `
+    <div class="safety-wrap" id="panelShelters">
+      ${selectedHtml}
+      ${filterBarHtml}
+      <div class="shelter-list">${listHtml}</div>
+      <div class="safety-source-footer">
+        Source: ${sourceHref ? `<a href="${escapeHtml(sourceHref)}" target="_blank" rel="noopener noreferrer">Wyoming State Parks 2027 Snowmobile GeoPDFs ↗</a>` : 'Wyoming State Parks 2027 Snowmobile GeoPDFs'}
+      </div>
+    </div>
+  `;
+}
+
+function renderCountyCardHtml(c, { isSelected = false, isZoneMatch = false } = {}) {
+  const zoneTags = (c.zones || [])
+    .map((zId) => AVALANCHE_ZONE_BY_ID[zId]?.name || zId)
+    .map((zName) => `<span class="county-zone-tag">${escapeHtml(zName)}</span>`)
+    .join('');
+
+  const dispatchTel = c.dispatchPhone ? safeHref(`tel:${c.dispatchPhone.replace(/[^+\d]/g, '')}`) : '';
+  const hasDistinctOffice = c.officePhone && c.officePhone !== c.dispatchPhone;
+  const officeTel = hasDistinctOffice ? safeHref(`tel:${c.officePhone.replace(/[^+\d]/g, '')}`) : '';
+  const sheriffHref = safeHref(c.sheriffUrl);
+  const sarHref = safeHref(c.sarUrl);
+
+  return `
+    <article class="county-card ${isSelected ? 'is-selected' : ''} ${isZoneMatch ? 'is-zone-match' : ''}">
+      <div class="county-card-head">
+        <button type="button" class="county-name-btn" data-action="pick-county" data-fips="${escapeHtml(c.fips)}">${escapeHtml(c.countyName)}</button>
+        <div class="county-zone-tags">${zoneTags}</div>
+      </div>
+      <div class="county-detail-row">
+        <strong>Sheriff ${escapeHtml(c.sheriffName || '')}</strong> · ${escapeHtml(c.sheriffOffice || '')}
+      </div>
+      <div class="county-phone-row">
+        ${dispatchTel ? `<a class="county-phone-btn" href="${escapeHtml(dispatchTel)}">24/7 Dispatch: ${escapeHtml(c.dispatchPhone)}</a>` : ''}
+        ${officeTel ? `<a class="btn-secondary" href="${escapeHtml(officeTel)}" style="padding:4px 9px;font-size:11.5px;text-decoration:none;">Office: ${escapeHtml(c.officePhone)}</a>` : ''}
+        <span class="radio-badge">Radio Ch ${escapeHtml(c.radioChannel || EMERGENCY_RADIO_CHANNEL)}</span>
+      </div>
+      ${
+        c.sarName
+          ? `<div class="county-detail-row"><strong>Search &amp; Rescue:</strong> ${escapeHtml(c.sarName)}</div>`
+          : ''
+      }
+      <div class="county-links">
+        ${sheriffHref ? `<a class="btn-secondary" href="${escapeHtml(sheriffHref)}" target="_blank" rel="noopener noreferrer" style="padding:4px 9px;font-size:11.5px;text-decoration:none;">County Sheriff Website ↗</a>` : ''}
+        ${sarHref ? `<a class="btn-primary" href="${escapeHtml(sarHref)}" target="_blank" rel="noopener noreferrer" style="padding:4px 9px;font-size:11.5px;text-decoration:none;">SAR Website ↗</a>` : ''}
+      </div>
+    </article>
+  `;
+}
+
+function renderEmergencyPanel() {
+  if (state.countiesLoading && !state.countiesData) {
+    dom.panelBody.innerHTML = renderLoadingHtml('Loading county emergency contacts…', 'Sheriff dispatch & Search and Rescue directories');
+    return;
+  }
+
+  const allCounties = state.countiesData?.counties || [];
+  const activeZoneId = state.selectedEwaicZoneId;
+  const activeZoneCfg = activeZoneId ? AVALANCHE_ZONE_BY_ID[activeZoneId] : null;
+  const filteredCounties = activeZoneId ? getCountiesForZone(allCounties, activeZoneId) : allCounties;
+  const selected = state.selectedCountyFips
+    ? filteredCounties.find((c) => c.fips === state.selectedCountyFips) || null
+    : null;
+
+  const restCounties = filteredCounties
+    .filter((c) => !selected || c.fips !== selected.fips)
+    .sort((a, b) => a.countyName.localeCompare(b.countyName));
+
+  const filterBarHtml = activeZoneCfg
+    ? `<div class="safety-filter-bar"><span>Showing <strong>${filteredCounties.length}</strong> ${filteredCounties.length === 1 ? 'county' : 'counties'} for <strong>${escapeHtml(activeZoneCfg.name)}</strong></span></div>`
+    : `<div class="safety-filter-bar"><span>All <strong>${allCounties.length}</strong> Eastern Wyoming counties</span></div>`;
+
+  const bannerHtml = `
+    <div class="emergency-banner" role="region" aria-label="Emergency dispatch and radio">
+      <a class="emergency-911-btn" href="tel:911">Emergency: Call 911</a>
+      <span class="emergency-radio-pill">Emergency Radio Channel: ${escapeHtml(EMERGENCY_RADIO_CHANNEL)}</span>
+    </div>
+  `;
+
+  dom.panelBody.innerHTML = `
+    <div class="safety-wrap" id="panelEmergency">
+      ${bannerHtml}
+      ${filterBarHtml}
+      ${selected ? renderCountyCardHtml(selected, { isSelected: true, isZoneMatch: Boolean(activeZoneId) }) : ''}
+      <div class="county-list">
+        ${restCounties.map((c) => renderCountyCardHtml(c, { isSelected: false, isZoneMatch: Boolean(activeZoneId) })).join('')}
+      </div>
+    </div>
+  `;
+}
+
 function renderPanel() {
-  if (state.activePanelTab === 'observations') {
+  if (state.activePanelTab === 'shelters') {
+    renderSheltersPanel();
+  } else if (state.activePanelTab === 'emergency') {
+    renderEmergencyPanel();
+  } else if (state.activePanelTab === 'observations') {
     renderObservationsPanel();
   } else if (state.activePanelTab === 'snotel') {
     renderSnotelPanel();
@@ -3591,6 +4414,7 @@ dom.panelBody.addEventListener('click', (e) => {
     case 'obs-embed-view':
       state.obsEmbedView = el.dataset.view === 'avalanches' ? 'avalanches' : 'observations';
       renderPanel();
+      syncUrlNow();
       break;
     case 'pick-obs':
       selectObservation(el.dataset.obsId, { fly: true });
@@ -3598,8 +4422,37 @@ dom.panelBody.addEventListener('click', (e) => {
     case 'obs-back':
       state.selectedObsId = null;
       state.obsDetail = null;
-      if (map && map.isStyleLoaded()) addOrRefreshObsLayers();
+      addOrRefreshObsLayers();
       renderPanel();
+      break;
+    case 'pick-shelter':
+      selectShelter(el.dataset.shelterId, { fly: true });
+      break;
+    case 'copy-shelter-coords': {
+      const txt = el.dataset.coords || '';
+      if (!txt) break;
+      const done = () => {
+        el.textContent = 'Copied!';
+        setTimeout(() => {
+          if (el.isConnected) el.textContent = 'Copy Coords';
+        }, 1800);
+      };
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(txt).then(done).catch(() => done());
+      } else {
+        done();
+      }
+      break;
+    }
+    case 'shelter-to-emergency': {
+      const targetFips = el.dataset.fips;
+      if (!targetFips) break;
+      state.pendingCountyFips = targetFips;
+      setEmergencyEnabled(true);
+      break;
+    }
+    case 'pick-county':
+      selectCounty(el.dataset.fips, { fly: true });
       break;
     case 'quick-point': {
       const loc = CURATED_LOCATIONS.find((l) => l.name === el.dataset.quickName);
@@ -3655,7 +4508,9 @@ dom.btnAllZones.addEventListener('click', () => {
   syncSelectedZoneFeatureState();
   updateZoneChipHighlights();
   map?.fitBounds(REGION_PRESETS.all.bounds, { padding: REGION_PRESETS.all.padding, duration: 800 });
-  if (state.drawerOpen && state.activePanelTab === 'zone') {
+  if (state.drawerOpen && (state.activePanelTab === 'shelters' || state.activePanelTab === 'emergency')) {
+    renderPanel();
+  } else if (state.drawerOpen && state.activePanelTab === 'zone') {
     if (state.features.zone) {
       renderPanel();
     } else if (state.features.point) {
@@ -3665,6 +4520,7 @@ dom.btnAllZones.addEventListener('click', () => {
       setDrawerOpen(false);
     }
   }
+  syncUrlNow();
 });
 
 dom.toggle3dBtn.addEventListener('click', toggle3dTerrain);
@@ -3681,6 +4537,8 @@ dom.tabZone.addEventListener('click', () => openDrawer('zone'));
 dom.tabSnotel?.addEventListener('click', () => openDrawer('snotel'));
 dom.tabWebcam?.addEventListener('click', () => openDrawer('webcam'));
 dom.tabObservations?.addEventListener('click', () => openDrawer('observations'));
+dom.tabShelters?.addEventListener('click', () => openDrawer('shelters'));
+dom.tabEmergency?.addEventListener('click', () => openDrawer('emergency'));
 dom.drawerCloseBtn.addEventListener('click', closeDrawer);
 
 dom.toggleAvalanche.addEventListener('click', () => setAvalancheEnabled(!state.features.avalanche));
@@ -3689,10 +4547,13 @@ dom.toggleSnotel?.addEventListener('click', () => setSnotelEnabled(!state.featur
 dom.toggleWebcams?.addEventListener('click', () => setWebcamsEnabled(!state.features.webcams));
 dom.togglePoint.addEventListener('click', () => setPointEnabled(!state.features.point));
 dom.toggleZone.addEventListener('click', () => setZoneEnabled(!state.features.zone));
+dom.toggleShelters?.addEventListener('click', () => setSheltersEnabled(!state.features.shelters));
+dom.toggleEmergency?.addEventListener('click', () => setEmergencyEnabled(!state.features.emergency));
 
 dom.snotelLabelMode?.addEventListener('change', () => {
   state.snotelLabelMode = dom.snotelLabelMode.value || 'depth';
-  if (map && map.isStyleLoaded()) addOrRefreshSnotelLayers();
+  addOrRefreshSnotelLayers();
+  syncUrlNow();
 });
 
 /* ============================================================================
@@ -3712,7 +4573,12 @@ async function ensureModelController() {
           map,
           uiRoot: dom.modelBar,
           dialogEl: dom.modelDialog,
-          onStatusChange: () => {} // module renders its own status banner
+          onStatusChange: () => {}, // module renders its own status banner
+          onFrameChange: ({ frameIdx, layerId } = {}) => {
+            if (layerId) state.loopKey = layerId;
+            if (Number.isInteger(frameIdx)) state.loopFrame = frameIdx;
+            scheduleUrlSync();
+          }
         });
         return modelCtl;
       })
@@ -3731,6 +4597,7 @@ async function setLoopsEnabled(enabled) {
   syncHeaderToggles();
   updateAvalancheLegend();
   applyZoneLayerPaint();
+  applyCountyLayerPaint();
 
   if (state.features.loops) {
     if (!map) {
@@ -3743,6 +4610,8 @@ async function setLoopsEnabled(enabled) {
       if (seq !== loopsSeq || !state.features.loops) return;
       await ctl.attach();
       if (seq !== loopsSeq || !state.features.loops) return;
+      if (state.loopKey) ctl.setLayer(state.loopKey);
+      if (Number.isInteger(state.loopFrame) && state.loopFrame >= 0) ctl.setFrame(state.loopFrame);
       if (state.pinCoords && ctl.isAttached()) {
         ctl.sampleAt({ lng: state.pinCoords.lon, lat: state.pinCoords.lat });
       }
@@ -3761,6 +4630,161 @@ async function setLoopsEnabled(enabled) {
 }
 
 dom.toggleLoops.addEventListener('click', () => setLoopsEnabled(!state.features.loops));
+
+/* ============================================================================
+ * Full EWAIC Site Navigation, Dropdowns, Mobile Drawer & Share Link
+ * ========================================================================== */
+
+function closeAllNavMenus() {
+  dom.siteNav?.querySelectorAll('.site-nav-dropdown.open').forEach((dd) => {
+    dd.classList.remove('open');
+    dd.querySelector('.site-nav-trigger')?.setAttribute('aria-expanded', 'false');
+  });
+  if (dom.mobileNavPanel) {
+    dom.mobileNavPanel.hidden = true;
+    dom.btnMobileNav?.setAttribute('aria-expanded', 'false');
+  }
+}
+
+function updateNavActiveState(pageId) {
+  const meta = PAGE_META[pageId] || PAGE_META[''];
+  const activeGroup = meta.navGroup || 'map';
+  dom.siteHeader?.querySelectorAll('[data-nav-group]').forEach((el) => {
+    el.classList.toggle('active', el.dataset.navGroup === activeGroup);
+  });
+  dom.siteHeader?.querySelectorAll('[data-nav-page]').forEach((el) => {
+    el.classList.toggle('active', (el.dataset.navPage || '') === pageId);
+  });
+}
+
+async function navigateToPage(pageId, { push = true } = {}) {
+  const target = VALID_PAGES.includes(pageId) ? pageId : '';
+  state.currentPage = target;
+  closeAllNavMenus();
+
+  const meta = PAGE_META[target] || PAGE_META[''];
+  document.title = meta.title;
+  const metaDesc = document.querySelector('meta[name="description"]');
+  if (metaDesc && meta.description) metaDesc.setAttribute('content', meta.description);
+
+  updateNavActiveState(target);
+
+  if (!target) {
+    if (dom.sitePageView) dom.sitePageView.hidden = true;
+    if (dom.mapViewShell) dom.mapViewShell.hidden = false;
+    resizeMapSmooth();
+  } else {
+    if (dom.mapViewShell) dom.mapViewShell.hidden = true;
+    if (dom.sitePageView) {
+      dom.sitePageView.hidden = false;
+      if (!state.siteContent) {
+        dom.sitePageView.innerHTML = renderLoadingHtml('Loading page…', '');
+        try {
+          state.siteContent = await loadSiteContent();
+        } catch (err) {
+          console.warn('Could not load site content:', err);
+        }
+      }
+      if (state.currentPage === target && state.siteContent) {
+        renderSitePage(dom.sitePageView, target, state.siteContent, {
+          onNavigate: (nextPage) => navigateToPage(nextPage, { push: true })
+        });
+      }
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  syncUrlNow({ push });
+}
+
+async function copyShareUrl() {
+  const url = buildShareUrl(getCurrentUrlState({ includeCamera: true }), window.location.href);
+  syncUrlState(getCurrentUrlState({ includeCamera: true }), { push: false });
+
+  let copied = false;
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(url);
+      copied = true;
+    }
+  } catch (_) {}
+
+  if (!copied) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = url;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      copied = document.execCommand('copy');
+      document.body.removeChild(ta);
+    } catch (_) {}
+  }
+
+  if (dom.shareToast) {
+    dom.shareToast.textContent = copied ? 'Share link copied!' : 'URL updated in address bar';
+    dom.shareToast.hidden = false;
+    clearTimeout(shareToastTimer);
+    shareToastTimer = setTimeout(() => {
+      dom.shareToast.hidden = true;
+    }, 2500);
+  }
+}
+
+// Header dropdowns, mobile menu, Share & SPA nav link delegation
+dom.siteHeader?.addEventListener('click', (e) => {
+  const trigger = e.target.closest('.site-nav-trigger');
+  if (trigger) {
+    const dd = trigger.closest('.site-nav-dropdown');
+    const wasOpen = dd.classList.contains('open');
+    closeAllNavMenus();
+    if (!wasOpen) {
+      dd.classList.add('open');
+      trigger.setAttribute('aria-expanded', 'true');
+    }
+    return;
+  }
+
+  if (e.target.closest('[data-mobile-share]')) {
+    closeAllNavMenus();
+    copyShareUrl();
+    return;
+  }
+
+  const navLink = e.target.closest('[data-nav-page]');
+  if (navLink && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)) {
+    e.preventDefault();
+    navigateToPage(navLink.dataset.navPage || '', { push: true });
+  }
+});
+
+dom.btnMobileNav?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!dom.mobileNavPanel) return;
+  const open = dom.mobileNavPanel.hidden;
+  closeAllNavMenus();
+  dom.mobileNavPanel.hidden = !open;
+  dom.btnMobileNav.setAttribute('aria-expanded', String(open));
+});
+
+dom.btnShareLink?.addEventListener('click', copyShareUrl);
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#siteHeader')) {
+    closeAllNavMenus();
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeAllNavMenus();
+});
+
+window.addEventListener('popstate', () => {
+  const next = parseUrlState(window.location.search);
+  navigateToPage(next.page, { push: false });
+});
 
 /* ============================================================================
  * Iframe Auto-Height (postMessage to the embedding page; no-op unless embedded)
@@ -3789,10 +4813,14 @@ function setupEmbedAutoHeight() {
 }
 
 /* ============================================================================
- * Boot Sequence: Load Official Avalanche.org Zones + Silent NWS Polygons + Alerts
+ * Boot Sequence: Site Content + Official Avalanche.org Zones + NWS + URL Hydration
  * ========================================================================== */
 
 async function bootstrap() {
+  if (dom.snotelLabelMode) dom.snotelLabelMode.value = state.snotelLabelMode;
+  dom.toggle3dBtn.classList.toggle('active-orange', state.is3d);
+  dom.toggleZonesBtn.classList.toggle('active-orange', state.zonesVisible);
+
   syncPointMarkerVisibility();
   syncHeaderToggles();
   syncDrawerTabs();
@@ -3801,6 +4829,37 @@ async function bootstrap() {
   renderZoneChips();
   renderPanel();
   setupEmbedAutoHeight();
+  updateNavActiveState(state.currentPage);
+
+  // Prevent map flash when landing directly on a content page (?p=...)
+  if (state.currentPage) {
+    if (dom.mapViewShell) dom.mapViewShell.hidden = true;
+    if (dom.sitePageView) {
+      dom.sitePageView.hidden = false;
+      dom.sitePageView.innerHTML = renderLoadingHtml('Loading page…', '');
+    }
+  }
+
+  // If landing on a content page (?p=...), render it right away once site-content.json resolves
+  const siteContentPromise = !state.isEmbed || state.currentPage
+    ? loadSiteContent().catch((err) => {
+        console.warn('Site content unavailable:', err);
+        return null;
+      })
+    : Promise.resolve(null);
+
+  siteContentPromise.then((content) => {
+    if (!content) return;
+    state.siteContent = content;
+    const onNav = (p) => navigateToPage(p, { push: true });
+    if (!state.isEmbed) {
+      renderSponsorsStrip(dom.sponsorsSection, content, { onNavigate: onNav });
+      renderSiteFooter(dom.siteFooter, content, { onNavigate: onNav });
+    }
+    if (state.currentPage) {
+      navigateToPage(state.currentPage, { push: false });
+    }
+  });
 
   const [avRes, nwsGeoRes, alertsRes] = await Promise.allSettled([
     fetchAvalancheZones(),
@@ -3819,40 +4878,46 @@ async function bootstrap() {
   if (avRes.status === 'fulfilled') {
     state.avalancheData = avRes.value;
     indexAvalancheGeo(avRes.value);
-    if (map) {
-      if (map.isStyleLoaded()) addOrRefreshZoneLayers();
-      else map.once('load', addOrRefreshZoneLayers);
-    }
+    addOrRefreshZoneLayers();
   }
 
   renderZoneChips();
 
-  // Handle optional URL deep-link parameters (?zone=big-horns|WYZ114 or ?lat=...&lon=...)
-  const rawZone = params.get('zone')?.trim();
-  const initLat = Number(params.get('lat'));
-  const initLon = Number(params.get('lon'));
+  // Hydrate URL state (compact & legacy params) without overriding a URL-provided camera
+  const shouldFly = !state.hasUrlCamera;
+  const resolvedZone =
+    initUrl.zone ||
+    (initUrl.nwsZoneId ? getEwaicZoneForNwsZone(initUrl.nwsZoneId)?.id : null) ||
+    null;
 
-  if (rawZone) {
-    const lower = rawZone.toLowerCase();
-    const upper = rawZone.toUpperCase();
-    if (!state.features.avalanche) state.features.zone = true;
-    syncHeaderToggles();
-    syncDrawerTabs();
-    if (AVALANCHE_ZONE_BY_ID[lower]) {
-      selectEwaicZone(lower, { fly: true });
-    } else if (ZONE_BY_ID[upper]) {
-      const parent = getEwaicZoneForNwsZone(upper);
-      if (parent) selectEwaicZone(parent.id, { nwsZoneId: upper, fly: true });
+  if (resolvedZone && AVALANCHE_ZONE_BY_ID[resolvedZone]) {
+    if (!state.features.avalanche && !state.features.zone && !initUrl.pointLatLon) {
+      state.features.zone = true;
+      syncHeaderToggles();
+      syncDrawerTabs();
     }
-  } else if (params.has('lat') && params.has('lon') && Number.isFinite(initLat) && Number.isFinite(initLon)) {
-    selectPoint(initLat, initLon, { fly: true, zoom: 11.2 });
-  } else {
+    await selectEwaicZone(resolvedZone, { nwsZoneId: initUrl.nwsZoneId, fly: shouldFly });
+  }
+
+  if (initUrl.pointLatLon) {
+    await selectPoint(initUrl.pointLatLon.lat, initUrl.pointLatLon.lon, { fly: shouldFly, zoom: 11.2 });
+  }
+
+  if (state.features.loops) setLoopsEnabled(true);
+  if (state.features.snotel) setSnotelEnabled(true);
+  if (state.features.webcams) setWebcamsEnabled(true);
+  if (state.features.observations) setObservationsEnabled(true);
+  if (state.features.shelters) setSheltersEnabled(true);
+  if (state.features.emergency) setEmergencyEnabled(true);
+
+  if (initUrl.activeTab) {
+    const mappedTab = fromUrlTab(initUrl.activeTab);
+    if (mappedTab) openDrawer(mappedTab);
+  } else if (!resolvedZone && !initUrl.pointLatLon) {
     renderPanel();
   }
+
+  state.hydrating = false;
 }
 
 bootstrap();
-if (state.features.loops) setLoopsEnabled(true);
-if (state.features.snotel) setSnotelEnabled(true);
-if (state.features.webcams) setWebcamsEnabled(true);
-if (state.features.observations) setObservationsEnabled(true);

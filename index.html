@@ -3,7 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Weather Tools — Eastern Wyoming Avalanche Information Center</title>
+  <title>Eastern Wyoming Avalanche Information Center — Forecasts, Weather &amp; Backcountry Map</title>
+  <meta name="description" content="Live avalanche forecasts, field observations, SNOTEL snowpack telemetry, mountain-pass webcams, HRRR weather loops, and NWS mountain forecasts for Eastern Wyoming." />
+  <meta property="og:title" content="Eastern Wyoming Avalanche Information Center — Forecasts, Weather &amp; Backcountry Map" />
+  <meta property="og:description" content="Live avalanche forecasts, field observations, SNOTEL snowpack telemetry, mountain-pass webcams, HRRR weather loops, and NWS mountain forecasts for Eastern Wyoming." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="./assets/logo-banner.jpg" />
+  <link rel="icon" type="image/png" href="./assets/favicon.png" />
 
   <!-- Typography matching ewyoavalanche.org (Lato) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -17,42 +23,129 @@
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
 <body>
-  <!-- Preview Site Header (automatically hidden when ?embed=1 is set) -->
-  <header class="site-header site-chrome">
+  <!-- Full EWAIC Website Header (automatically hidden when ?embed=1 is set) -->
+  <header class="site-header site-chrome" id="siteHeader">
     <div class="site-header-inner">
-      <a class="site-brand" href="https://ewyoavalanche.org/" target="_blank" rel="noopener">
+      <a class="site-brand" href="./" data-nav-page="">
         <img src="./assets/logo-banner.jpg" alt="Eastern Wyoming Avalanche Information Center" />
         <div class="site-brand-meta">
           <span class="site-brand-title">Eastern Wyoming Avalanche Information Center</span>
-          <span class="site-brand-sub">Interactive NWS Point &amp; Zone Weather Map</span>
+          <span class="site-brand-sub">Forecasts, Weather &amp; Backcountry Map</span>
         </div>
       </a>
+
+      <nav class="site-nav" id="siteNav" aria-label="Main navigation">
+        <a class="site-nav-link active" href="./" data-nav-page="" data-nav-group="map">Map</a>
+
+        <div class="site-nav-dropdown" data-nav-group="education">
+          <button type="button" class="site-nav-trigger" aria-expanded="false" aria-haspopup="true">
+            <span>Education</span><span class="site-nav-caret" aria-hidden="true">▾</span>
+          </button>
+          <div class="site-nav-menu" role="menu">
+            <a class="site-nav-item" href="?p=education/learn" data-nav-page="education/learn" role="menuitem">
+              <strong>Learn</strong>
+              <span>Are You Ready? &amp; rescue flyers</span>
+            </a>
+            <a class="site-nav-item" href="?p=education/avalanche-awareness-classes" data-nav-page="education/avalanche-awareness-classes" role="menuitem">
+              <strong>Avalanche Awareness Classes</strong>
+              <span>Seasonal community classes</span>
+            </a>
+            <a class="site-nav-item" href="?p=education/courses-by-external-providers" data-nav-page="education/courses-by-external-providers" role="menuitem">
+              <strong>Find a Course</strong>
+              <span>A3-approved external providers</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="site-nav-dropdown" data-nav-group="about">
+          <button type="button" class="site-nav-trigger" aria-expanded="false" aria-haspopup="true">
+            <span>About</span><span class="site-nav-caret" aria-hidden="true">▾</span>
+          </button>
+          <div class="site-nav-menu" role="menu">
+            <a class="site-nav-item" href="?p=about/about-us" data-nav-page="about/about-us" role="menuitem">
+              <strong>About Us</strong>
+              <span>Mission, history &amp; contact</span>
+            </a>
+            <a class="site-nav-item" href="?p=about/who-we-are" data-nav-page="about/who-we-are" role="menuitem">
+              <strong>Who We Are</strong>
+              <span>Forecasters, observers &amp; board</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="site-nav-dropdown" data-nav-group="support">
+          <button type="button" class="site-nav-trigger" aria-expanded="false" aria-haspopup="true">
+            <span>Support</span><span class="site-nav-caret" aria-hidden="true">▾</span>
+          </button>
+          <div class="site-nav-menu" role="menu">
+            <a class="site-nav-item" href="?p=support/donate" data-nav-page="support/donate" role="menuitem">
+              <strong>Donate</strong>
+              <span>Tax-deductible 501(c)(3) giving</span>
+            </a>
+            <a class="site-nav-item" href="?p=support/community-partnership" data-nav-page="support/community-partnership" role="menuitem">
+              <strong>Community Partnership</strong>
+              <span>Sponsor EWAIC operations</span>
+            </a>
+          </div>
+        </div>
+      </nav>
+
       <div class="site-header-actions">
-        <a class="site-header-link" href="./embed-example.html">Embed Preview</a>
-        <a class="site-header-link" href="https://ewyoavalanche.org/weather/weather-tools" target="_blank" rel="noopener">ewyoavalanche.org ↗</a>
+        <div class="share-action-wrap">
+          <button type="button" class="site-share-btn" id="btnShareLink" title="Copy shareable link to this exact view">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+            </svg>
+            <span>Share</span>
+          </button>
+          <span class="share-toast" id="shareToast" role="status" aria-live="polite" hidden>Share link copied!</span>
+        </div>
+        <a class="site-donate-btn" href="?p=support/donate" data-nav-page="support/donate">Donate</a>
+        <button type="button" class="site-mobile-btn" id="btnMobileNav" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobileNavPanel">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Navigation Drawer (< 960px) -->
+    <div class="mobile-nav-panel" id="mobileNavPanel" hidden>
+      <div class="mobile-nav-group">
+        <a class="mobile-nav-link" href="./" data-nav-page="">Map &amp; Forecasts</a>
+      </div>
+      <div class="mobile-nav-group">
+        <span class="mobile-nav-heading">Education</span>
+        <a class="mobile-nav-link" href="?p=education/learn" data-nav-page="education/learn">Learn</a>
+        <a class="mobile-nav-link" href="?p=education/avalanche-awareness-classes" data-nav-page="education/avalanche-awareness-classes">Avalanche Awareness Classes</a>
+        <a class="mobile-nav-link" href="?p=education/courses-by-external-providers" data-nav-page="education/courses-by-external-providers">Find a Course</a>
+      </div>
+      <div class="mobile-nav-group">
+        <span class="mobile-nav-heading">About</span>
+        <a class="mobile-nav-link" href="?p=about/about-us" data-nav-page="about/about-us">About Us</a>
+        <a class="mobile-nav-link" href="?p=about/who-we-are" data-nav-page="about/who-we-are">Who We Are</a>
+      </div>
+      <div class="mobile-nav-group">
+        <span class="mobile-nav-heading">Support</span>
+        <a class="mobile-nav-link" href="?p=support/donate" data-nav-page="support/donate">Donate</a>
+        <a class="mobile-nav-link" href="?p=support/community-partnership" data-nav-page="support/community-partnership">Community Partnership</a>
+      </div>
+      <div class="mobile-nav-actions">
+        <button type="button" class="site-share-btn" data-mobile-share>Copy Share Link</button>
+        <a class="site-donate-btn" href="?p=support/donate" data-nav-page="support/donate">Donate</a>
       </div>
     </div>
   </header>
 
-  <nav class="page-breadcrumb site-chrome" aria-label="breadcrumb">
-    <a href="https://ewyoavalanche.org/" target="_blank" rel="noopener">Home</a>
-    <span>›</span>
-    <span>Weather</span>
-    <span>›</span>
-    <span class="current">Weather Tools</span>
-  </nav>
-
-  <div class="page-heading-wrap site-chrome">
-    <h1>Weather Tools</h1>
-    <p class="page-heading-note">Select a forecast zone below or click anywhere on the map for an elevation-specific point forecast.</p>
-  </div>
-
   <!-- =========================================================================
-       EMBEDDABLE WEATHER FORECASTS MODULE
-       Designed to directly replace the 5 NWS links on /weather/weather-tools
+       UNIFIED EWAIC PORTAL: MAP WORKSPACE (#mapViewShell) + CONTENT PAGES (#sitePageView)
        ======================================================================= -->
   <main class="page-shell">
-    <section class="weather-module" aria-label="Interactive NWS Weather Forecast Map">
+    <div id="mapViewShell">
+    <section class="weather-module" aria-label="Interactive EWAIC Avalanche &amp; Weather Map">
       <!-- Dark Espresso Banner: Forecast Zones navigation -->
       <div class="module-banner">
         <div class="module-banner-left">
@@ -106,6 +199,18 @@
           <button type="button" class="feature-pill" id="toggleZone" aria-pressed="false">
             <span class="fp-dot" aria-hidden="true"></span>
             <span>Zone Forecast</span>
+          </button>
+        </div>
+        <span class="feature-group-divider" aria-hidden="true"></span>
+        <div class="feature-group" role="group" aria-label="Safety">
+          <span class="feature-group-label">Safety</span>
+          <button type="button" class="feature-pill" id="toggleShelters" aria-pressed="false">
+            <span class="fp-dot" aria-hidden="true"></span>
+            <span>Shelters</span>
+          </button>
+          <button type="button" class="feature-pill" id="toggleEmergency" aria-pressed="false">
+            <span class="fp-dot" aria-hidden="true"></span>
+            <span>Emergency Contact</span>
           </button>
         </div>
       </div>
@@ -215,6 +320,12 @@
             <button type="button" class="panel-tab" id="tabObservations" role="tab" aria-selected="false" hidden>
               Observations
             </button>
+            <button type="button" class="panel-tab" id="tabShelters" role="tab" aria-selected="false" hidden>
+              Shelters
+            </button>
+            <button type="button" class="panel-tab" id="tabEmergency" role="tab" aria-selected="false" hidden>
+              Emergency Contact
+            </button>
             <button type="button" class="drawer-close-btn" id="drawerCloseBtn" aria-label="Close forecast drawer" title="Close drawer">×</button>
           </div>
           <div class="panel-body" id="panelBody">
@@ -235,25 +346,17 @@
         </span>
       </div>
     </section>
+    </div>
+
+    <!-- Content Pages View (Education / About / Support; rendered by js/site-pages.js) -->
+    <section class="site-page-view" id="sitePageView" hidden aria-label="EWAIC Information Page"></section>
   </main>
 
-  <!-- Preview Site Footer (hidden when ?embed=1 is set) -->
-  <footer class="site-footer site-chrome">
-    <div class="site-footer-inner">
-      <div class="site-footer-brand">
-        <img src="./assets/logo-shield.jpg" alt="EWAIC Shield Logo" />
-        <div class="site-footer-text">
-          <strong>Eastern Wyoming Avalanche Information Center</strong>
-          415 West Pine, Rawlins, WY 82301<br />
-          Call: 307-338-8881
-        </div>
-      </div>
-      <div class="site-footer-note">
-        100% open-source, zero-cost web embed ready for <code>ewyoavalanche.org/weather/weather-tools</code>.
-        Append <code>?embed=1</code> to embed cleanly inside an iframe without header or footer chrome.
-      </div>
-    </div>
-  </footer>
+  <!-- Community Partners & Sponsors Strip (hidden when ?embed=1 is set) -->
+  <section class="sp-sponsors-section site-chrome" id="sponsorsSection" aria-label="Community Partners and Sponsors"></section>
+
+  <!-- Official EWAIC Site Footer (hidden when ?embed=1 is set) -->
+  <footer class="sp-site-footer site-chrome" id="siteFooter"></footer>
 
   <script type="module" src="./js/app.js"></script>
 </body>

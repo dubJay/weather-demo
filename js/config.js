@@ -260,3 +260,8 @@ export const SNOTEL_API_BASE = 'https://wcc.sc.egov.usda.gov/awdbRestApi/service
 export const SNOTEL_LIVE_URL = 'https://dubjay.github.io/model-data/snotel.json';
 export const WEBCAMS_LIVE_URL = 'https://dubjay.github.io/model-data/webcams.json';
 export const WEBCAMS_FALLBACK_URL = './data/webcams.json';
+
+// Backcountry Safety Shelters & County Emergency / SAR Jurisdictions
+export const SAFETY_SHELTERS_URL = './data/safety-shelters.json';
+export const SAFETY_COUNTIES_URL = './data/safety-counties.geojson';
+export const EMERGENCY_RADIO_CHANNEL = '307';

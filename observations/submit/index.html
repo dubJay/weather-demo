@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Submit an Observation | Eastern Wyoming Avalanche Information Center</title>
+  <link rel="icon" type="image/png" href="../../assets/favicon.png" />
+  <style>
+    :root {
+      --espresso: #22130b;
+      --orange: #f26511;
+      --orange-dark: #c44a06;
+      --snow: #f6f3ee;
+      --surface: #ffffff;
+      --border: #e2ddd5;
+      --text: #1c1917;
+      --muted: #57534e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--snow);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+    }
+    .obs-header {
+      background: var(--espresso);
+      color: #ffffff;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border-bottom: 3px solid var(--orange);
+    }
+    .obs-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      color: #ffffff;
+      text-decoration: none;
+    }
+    .obs-brand img {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      object-fit: cover;
+    }
+    .obs-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      transition: background 0.15s ease;
+    }
+    .obs-back:hover {
+      background: var(--orange);
+    }
+    .obs-main {
+      flex: 1;
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 28px 20px 48px;
+    }
+    .obs-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px;
+      box-shadow: 0 4px 18px rgba(34, 19, 11, 0.06);
+      max-width: 640px;
+      margin: 24px auto;
+    }
+    .obs-eyebrow {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--orange-dark);
+      margin: 0 0 8px;
+    }
+    .obs-card h1 {
+      margin: 0 0 12px;
+      font-size: 24px;
+      color: var(--espresso);
+    }
+    .obs-card p {
+      margin: 0 0 16px;
+      line-height: 1.6;
+      color: var(--muted);
+      font-size: 15px;
+    }
+    .obs-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 20px;
+    }
+    .obs-btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 11px 18px;
+      border-radius: 10px;
+      background: var(--orange);
+      color: #ffffff;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .obs-btn-primary:hover { background: var(--orange-dark); }
+    .obs-btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 11px 18px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--snow);
+      color: var(--espresso);
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .obs-btn-secondary:hover { border-color: var(--espresso); }
+    #nac-widget-observations {
+      min-height: 540px;
+    }
+  </style>
+</head>
+<body>
+  <header class="obs-header">
+    <a class="obs-brand" href="../../">
+      <img src="../../assets/favicon.png" alt="EWAIC" />
+      <span>Eastern Wyoming Avalanche Information Center</span>
+    </a>
+    <a class="obs-back" href="../../">&larr; Back to EWAIC Map</a>
+  </header>
+
+  <main class="obs-main">
+    <div id="nac-widget-observations" hidden></div>
+
+    <section id="obs-preview-card" class="obs-card" hidden>
+      <p class="obs-eyebrow">Field Observations &middot; EWYAIX</p>
+      <h1>Submit a Backcountry Observation</h1>
+      <p>
+        Share snowpack observations, cracking, collapsing, wind loading, or avalanche activity from the
+        Bighorns, Snowy Range, or Sierra Madre directly with EWAIC forecasters.
+      </p>
+      <p>
+        The embedded NAC observation submission form is authorized for live submissions on
+        <strong>ewyoavalanche.org</strong>. Use the button below to open the official EWAIC submission form directly.
+      </p>
+      <div class="obs-actions">
+        <a class="obs-btn-primary" href="https://ewyoavalanche.org/observations/submit#/form" target="_blank" rel="noopener noreferrer">
+          Open Official Submission Form &rarr;
+        </a>
+        <a class="obs-btn-secondary" href="../../?f=ob&amp;t=ob">
+          View Observations on Map
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var host = (window.location.hostname || '').toLowerCase();
+      var isAuthorized = host === 'ewyoavalanche.org' || host.endsWith('.ewyoavalanche.org');
+      if (isAuthorized) {
+        var mount = document.getElementById('nac-widget-observations');
+        mount.hidden = false;
+        if (!window.location.hash) {
+          window.location.hash = '#/form';
+        }
+        window.obsWidgetData = {
+          centerId: 'EWYAIX',
+          mountId: '#nac-widget-observations',
+          baseUrl: '/observations/submit',
+          controlledMount: true
+        };
+        var link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = 'https://du6amfiq9m9h7.cloudfront.net/public/v2/20261201/observations.css';
+        document.head.appendChild(link);
+
+        var script = document.createElement('script');
+        script.src = 'https://du6amfiq9m9h7.cloudfront.net/public/v2/20261201/observations.js';
+        script.async = true;
+        document.head.appendChild(script);
+      } else {
+        document.getElementById('obs-preview-card').hidden = false;
+      }
+    })();
+  </script>
+</body>
+</html>
