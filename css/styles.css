@@ -3299,12 +3299,12 @@ body.is-embed .weather-module {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
-  min-width: 240px;
+  min-width: 210px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
-  padding: 6px;
+  padding: 5px;
   display: none;
   flex-direction: column;
   gap: 2px;
@@ -3316,30 +3316,21 @@ body.is-embed .weather-module {
 }
 
 .site-nav-item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 10px;
+  display: block;
+  padding: 8px 11px;
   border-radius: var(--radius-sm);
   text-decoration: none;
-  color: var(--text-primary);
-  transition: background 0.12s ease;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--brand-espresso);
+  white-space: nowrap;
+  transition: background 0.12s ease, color 0.12s ease;
 }
 
 .site-nav-item:hover,
 .site-nav-item.active {
   background: var(--brand-orange-tint);
-}
-
-.site-nav-item strong {
-  font-size: 13px;
-  font-weight: 900;
-  color: var(--brand-espresso);
-}
-
-.site-nav-item span {
-  font-size: 11.5px;
-  color: var(--text-secondary);
+  color: var(--brand-orange-dark);
 }
 
 /* Header Share + Donate + Mobile Menu */
