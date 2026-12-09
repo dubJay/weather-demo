@@ -58,6 +58,10 @@
         <div class="module-banner-left">
           <h2 class="module-banner-title">Weather Forecasts</h2>
         </div>
+        <div class="mode-switch" role="group" aria-label="Weather view">
+          <button type="button" class="mode-btn active" id="modeNws" aria-pressed="true">NWS Forecasts</button>
+          <button type="button" class="mode-btn" id="modeModels" aria-pressed="false">Forecast Loops</button>
+        </div>
       </div>
 
       <!-- Interactive Forecast Zone Selector Bar (replaces the 5 text hyperlinks) -->
@@ -71,6 +75,10 @@
           <!-- Populated dynamically from config.js with live NWS alert badges -->
         </div>
       </div>
+
+      <!-- Forecast Loops controls (populated by the lazy-loaded js/model-loops.js) -->
+      <div class="model-bar" id="modelBar" hidden aria-label="Forecast loops"></div>
+      <dialog id="modelInfoDialog" class="model-dialog" aria-label="About this forecast loop"></dialog>
 
       <!-- Responsive Split Grid: Map (left) + Forecast Panel (right) -->
       <div class="weather-grid">
@@ -122,7 +130,7 @@
             <!-- Polygon Hover Status Tooltip -->
             <div class="map-hover-banner" id="mapHoverBanner"></div>
 
-            <!-- Temporary out-of-range notice (point forecasts limited to 100 mi of Wyoming) -->
+            <!-- Temporary out-of-range notice (point forecasts limited to 10 mi of Wyoming) -->
             <div class="map-notice" id="mapNoticeBanner" role="status" aria-live="polite"></div>
           </div>
         </div>

@@ -2,7 +2,7 @@
  * EWAIC Interactive Weather Map Application
  *
  * Open-source MapLibre GL JS + OpenFreeMap + AWS Terrarium Hillshade + NOAA NWS API.
- * Supports both Point Forecasts (click/drag jackalope pin or search) and Zone/Polygon
+ * Supports both Point Forecasts (click/drag jackalope or search) and Zone/Polygon
  * Forecasts via the forecast zone buttons for Eastern Wyoming.
  */
 
@@ -37,6 +37,7 @@ const params = new URLSearchParams(window.location.search);
 
 const state = {
   isEmbed: params.get('embed') === '1' || params.get('embed') === 'true',
+  mode: ['models', 'loops'].includes(params.get('mode')) ? 'models' : 'nws', // 'nws' | 'models' (Forecast Loops)
   activePanelTab: 'point', // 'point' | 'zone'
   pointSubTab: 'summary', // 'summary' | 'hourly' | 'detailed'
   elevationTipsExpanded: false,
@@ -62,7 +63,7 @@ const state = {
   pointData: null,
   pointLoading: false,
   pointError: null,
-  pointRange: null, // { dist } when the latest requested point was outside the 100-mile guard
+  pointRange: null, // { dist } when the latest requested point was outside the 10-mile guard
   hourlyLoading: false,
   hourlyError: null,
   pointRequestSeq: 0,
@@ -94,7 +95,11 @@ const dom = {
   tabPoint: document.getElementById('tabPoint'),
   tabZone: document.getElementById('tabZone'),
   tabZoneBadge: document.getElementById('tabZoneBadge'),
-  panelBody: document.getElementById('panelBody')
+  panelBody: document.getElementById('panelBody'),
+  modeNws: document.getElementById('modeNws'),
+  modeModels: document.getElementById('modeModels'),
+  modelBar: document.getElementById('modelBar'),
+  modelDialog: document.getElementById('modelInfoDialog')
 };
 
 /* ============================================================================
@@ -393,7 +398,7 @@ function createJackalopePinElement() {
   el.setAttribute('aria-label', 'Selected point forecast jackalope marker (draggable)');
   el.innerHTML = `
     <div class="ewaic-pin-badge">
-      <img src="./assets/jackalope-mascot.jpg" alt="EWAIC Jackalope Mascot Pin" draggable="false" />
+      <img src="./assets/jackalope-mascot.jpg" alt="EWAIC Jackalope Mascot" draggable="false" />
     </div>
     <div class="ewaic-pin-tail" aria-hidden="true"></div>
   `;
@@ -402,6 +407,7 @@ function createJackalopePinElement() {
 
 function placeOrMovePin(lat, lon) {
   state.pinCoords = { lat, lon };
+  modelCtl?.sampleAt({ lng: lon, lat });
   if (!map) return;
   if (!pinMarker) {
     pinMarker = new maplibregl.Marker({
@@ -422,7 +428,7 @@ function placeOrMovePin(lat, lon) {
   dom.pinHint.classList.add('visible');
 }
 
-const ZONE_LAYER_IDS = ['ewa-zones-fill', 'ewa-zones-outline-halo', 'ewa-zones-outline', 'ewa-zones-label'];
+const ZONE_LAYER_IDS = ['ewa-zones-fill', 'ewa-zones-casing', 'ewa-zones-outline', 'ewa-zones-label'];
 
 function upsertGeoJsonSource(id, data) {
   const src = map.getSource(id);
@@ -439,15 +445,45 @@ function addOrRefreshZoneLayers() {
   upsertGeoJsonSource('ewa-zones', state.zoneGeo.polygons);
   upsertGeoJsonSource('ewa-zone-labels', state.zoneGeo.labels);
 
-  // Insert polygon fills underneath place labels so city/peak names stay sharp
+  // Insert zone layers underneath place labels so city/peak names stay sharp.
+  // Keep ewa-zones-fill at opacity 0 so hit-testing and model-loops beforeId() stay intact with zero interior tinting.
   const beforeLayerId = map.getLayer('water-name') ? 'water-name' : undefined;
   const addOnce = (layer, before) => {
     if (!map.getLayer(layer.id)) map.addLayer(layer, before);
   };
 
-  addOnce({ id: 'ewa-zones-fill', type: 'fill', source: 'ewa-zones', layout: { visibility }, paint: paint.fill }, beforeLayerId);
-  addOnce({ id: 'ewa-zones-outline-halo', type: 'line', source: 'ewa-zones', layout: lineLayout, paint: paint.outlineHalo }, beforeLayerId);
-  addOnce({ id: 'ewa-zones-outline', type: 'line', source: 'ewa-zones', layout: lineLayout, paint: paint.outline }, beforeLayerId);
+  const fillPaint = { 'fill-color': '#F26511', 'fill-opacity': 0 };
+  const casingPaint = {
+    'line-color': 'rgba(255, 255, 255, 0.85)',
+    'line-width': [
+      'case',
+      ['boolean', ['feature-state', 'selected'], false],
+      5.5,
+      ['boolean', ['feature-state', 'hover'], false],
+      4.6,
+      3.8
+    ]
+  };
+  const outlinePaint = {
+    'line-color': [
+      'case',
+      ['boolean', ['feature-state', 'selected'], false],
+      '#22130B',
+      '#F26511'
+    ],
+    'line-width': [
+      'case',
+      ['boolean', ['feature-state', 'selected'], false],
+      3.2,
+      ['boolean', ['feature-state', 'hover'], false],
+      2.7,
+      2.0
+    ]
+  };
+
+  addOnce({ id: 'ewa-zones-fill', type: 'fill', source: 'ewa-zones', layout: { visibility }, paint: fillPaint }, beforeLayerId);
+  addOnce({ id: 'ewa-zones-casing', type: 'line', source: 'ewa-zones', layout: lineLayout, paint: casingPaint }, beforeLayerId);
+  addOnce({ id: 'ewa-zones-outline', type: 'line', source: 'ewa-zones', layout: lineLayout, paint: outlinePaint }, beforeLayerId);
   addOnce({
     id: 'ewa-zones-label',
     type: 'symbol',
@@ -588,8 +624,8 @@ function applyDetectedZone(zoneId) {
 }
 
 /**
- * Handles a point outside the 100-mile Wyoming guard: never moves the pin / never calls NWS.
- * A dragged pin snaps back to its previous valid position.
+ * Handles a point outside the 10-mile Wyoming guard: never moves the jackalope / never calls NWS.
+ * A dragged jackalope snaps back to its previous valid position.
  */
 function rejectOutOfRange(lat, lon, fromDrag) {
   const dist = distanceFromWyomingMiles(lat, lon);
@@ -922,7 +958,7 @@ function chooseSearchItem(item) {
   if (item.type === 'zone') {
     selectZone(item.zoneId, { fly: true });
   } else {
-    // selectPoint enforces the 100-mile guard (notice instead of fly/pin for out-of-range items)
+    // selectPoint enforces the 10-mile guard (notice instead of fly/jackalope for out-of-range items)
     selectPoint(item.lat, item.lon, { fly: true, zoom: 11.5, label: item.name });
   }
 }
@@ -1060,7 +1096,7 @@ function renderWelcomeState() {
       <div class="howto-grid">
         <div class="howto-card">
           <div class="howto-card-title"><span class="howto-card-dot"></span>Point Forecast</div>
-          <p>Click anywhere on the map (or search a peak or pass) to drop the jackalope pin for an elevation-specific forecast.</p>
+          <p>Click anywhere on the map (or search a peak or pass) to drop the jackalope for an elevation-specific forecast.</p>
         </div>
         <div class="howto-card">
           <div class="howto-card-title"><span class="howto-card-dot"></span>Zone Forecast</div>
@@ -1216,7 +1252,7 @@ function renderPointPanel() {
   const tipShort =
     'For the best point forecast, zoom in and drop or drag the jackalope along your route. Check the model elevation above so it closely matches your terrain elevation.';
   const tipLong =
-    'For the best point forecast, zoom in and drop or drag the jackalope along your route. Because the NWS 2.5 km NDFD grid approximates steep mountain topography, the model elevation shown above may differ from the ground elevation under your pin. Adjust the marker until the model elevation closely matches your actual elevation—mountain wind, temperature, and snow vary dramatically with height.';
+    'For the best point forecast, zoom in and drop or drag the jackalope along your route. Because the NWS 2.5 km NDFD grid approximates steep mountain topography, the model elevation shown above may differ from the ground elevation under your jackalope. Adjust the marker until the model elevation closely matches your actual elevation—mountain wind, temperature, and snow vary dramatically with height.';
 
   let subContentHtml;
   if (state.pointSubTab === 'summary') {
@@ -1342,7 +1378,7 @@ function renderZonePanel() {
     <p class="zone-sub">${escapeHtml(z.officialName)} · ${escapeHtml(z.config.nwsOfficeName)}</p>
 
     <div class="zone-action-row">
-      <button type="button" class="btn-primary" data-action="drop-pin">Drop Point Pin in Zone</button>
+      <button type="button" class="btn-primary" data-action="drop-pin">Drop Jackalope in Zone</button>
       <button type="button" class="btn-secondary" data-action="toggle-afd">
         ${state.afdState.open ? 'Hide' : 'Read'} Forecast Discussion
       </button>
@@ -1461,6 +1497,74 @@ dom.tabPoint.addEventListener('click', () => setActivePanelTab('point'));
 dom.tabZone.addEventListener('click', () => setActivePanelTab('zone'));
 
 /* ============================================================================
+ * Mode Switch: NWS Forecasts (default) | Forecast Loops (lazy-loaded module)
+ * ========================================================================== */
+
+let modelCtl = null;
+let modelCtlPromise = null;
+let modeSeq = 0;
+
+async function ensureModelController() {
+  if (modelCtl) return modelCtl;
+  if (!modelCtlPromise) {
+    modelCtlPromise = import('./model-loops.js')
+      .then((mod) => {
+        modelCtl = mod.createModelLoopsController({
+          map,
+          uiRoot: dom.modelBar,
+          dialogEl: dom.modelDialog,
+          onStatusChange: () => {} // module renders its own status banner
+        });
+        return modelCtl;
+      })
+      .catch((err) => {
+        modelCtlPromise = null;
+        throw err;
+      });
+  }
+  return modelCtlPromise;
+}
+
+async function setMode(mode) {
+  const seq = ++modeSeq;
+  state.mode = mode === 'models' ? 'models' : 'nws';
+  const isModels = state.mode === 'models';
+  dom.modeNws.classList.toggle('active', !isModels);
+  dom.modeModels.classList.toggle('active', isModels);
+  dom.modeNws.setAttribute('aria-pressed', String(!isModels));
+  dom.modeModels.setAttribute('aria-pressed', String(isModels));
+  document.body.classList.toggle('mode-models', isModels);
+
+  if (isModels) {
+    if (!map) {
+      dom.modelBar.hidden = false;
+      dom.modelBar.textContent = 'Forecast loops need the map, which could not load.';
+      return;
+    }
+    try {
+      const ctl = await ensureModelController();
+      if (seq !== modeSeq || state.mode !== 'models') return;
+      await ctl.attach();
+      if (seq !== modeSeq || state.mode !== 'models') return;
+      if (state.pinCoords && ctl.isAttached()) {
+        ctl.sampleAt({ lng: state.pinCoords.lon, lat: state.pinCoords.lat });
+      }
+    } catch (err) {
+      console.warn('Forecast Loops failed to load:', err);
+      dom.modelBar.hidden = false;
+      dom.modelBar.textContent = 'Forecast Loops could not be loaded right now. Please try again later.';
+    }
+  } else {
+    modelCtl?.detach();
+    dom.modelBar.hidden = true;
+    dom.modelBar.textContent = '';
+  }
+}
+
+dom.modeNws.addEventListener('click', () => setMode('nws'));
+dom.modeModels.addEventListener('click', () => setMode('models'));
+
+/* ============================================================================
  * Iframe Auto-Height (postMessage to the embedding page; no-op unless embedded)
  * ========================================================================== */
 
@@ -1529,3 +1633,4 @@ async function bootstrap() {
 }
 
 bootstrap();
+if (state.mode === 'models') setMode('models');

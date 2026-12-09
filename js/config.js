@@ -85,7 +85,7 @@ export const REGION_PRESETS = {
  * in statute miles, for which point forecasts are allowed.
  */
 export const WYOMING_BOUNDS = { minLat: 41.0, maxLat: 45.0, minLon: -111.05, maxLon: -104.05 };
-export const POINT_FORECAST_MAX_MILES = 100;
+export const POINT_FORECAST_MAX_MILES = 10;
 
 /**
  * Curated Wyoming mountain peaks, passes, trailheads, and gateway towns
@@ -166,3 +166,7 @@ export const BRAND_COLORS = {
   white: '#FFFFFF',
   snow: '#F6F3EE'
 };
+
+// Model Loops (HRRR-derived value-encoded PNG frames + manifest.json)
+export const MODEL_DATA_BASE_URL = 'https://dubjay.github.io/model-data';
+export const MODEL_SAMPLE_BASE_URL = './model-data-sample';
