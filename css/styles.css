@@ -3775,44 +3775,48 @@ body.is-embed #mapViewShell {
 
 .sp-team-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
 }
 
 .sp-member-card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 16px;
+  padding: 20px 16px 18px;
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
   gap: 14px;
   box-shadow: var(--shadow-sm);
 }
 
 .sp-member-avatar {
-  width: 64px;
-  height: 64px;
+  width: 144px;
+  height: 144px;
   border-radius: 50%;
   overflow: hidden;
-  flex: 0 0 64px;
+  flex: 0 0 144px;
   background: var(--brand-espresso);
-  border: 2px solid var(--brand-orange);
+  border: 3px solid var(--brand-orange);
+  box-shadow: 0 4px 12px rgba(34, 19, 11, 0.12);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .sp-member-avatar-lg {
-  width: 76px;
-  height: 76px;
-  flex: 0 0 76px;
+  width: 132px;
+  height: 132px;
+  flex: 0 0 132px;
 }
 
 .sp-member-photo {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center 20%;
   display: block;
 }
 
@@ -3822,9 +3826,13 @@ body.is-embed #mapViewShell {
 
 .sp-member-initials {
   color: #ffffff;
-  font-size: 20px;
+  font-size: 40px;
   font-weight: 900;
   letter-spacing: 0.04em;
+}
+
+.sp-member-avatar-lg .sp-member-initials {
+  font-size: 36px;
 }
 
 .sp-member-initials[hidden] {
@@ -3834,13 +3842,15 @@ body.is-embed #mapViewShell {
 .sp-member-body {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  gap: 5px;
   min-width: 0;
+  width: 100%;
 }
 
 .sp-member-name {
   margin: 0;
-  font-size: 15.5px;
+  font-size: 16px;
   font-weight: 900;
   color: var(--brand-espresso);
 }
@@ -3864,9 +3874,13 @@ body.is-embed #mapViewShell {
   color: var(--text-muted);
 }
 
+.sp-member-card .sp-since-badge {
+  align-self: center;
+}
+
 .sp-bio-btn {
   appearance: none;
-  align-self: flex-start;
+  align-self: center;
   margin-top: 4px;
   border: none;
   background: transparent;
@@ -3981,7 +3995,23 @@ body.is-embed #mapViewShell {
 .sp-bio-header-meta {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 18px;
+}
+
+@media (max-width: 520px) {
+  .sp-bio-header-meta {
+    gap: 12px;
+  }
+
+  .sp-member-avatar-lg {
+    width: 96px;
+    height: 96px;
+    flex: 0 0 96px;
+  }
+
+  .sp-member-avatar-lg .sp-member-initials {
+    font-size: 28px;
+  }
 }
 
 .sp-dialog-title {
